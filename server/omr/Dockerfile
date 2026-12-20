@@ -9,7 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl python3 python3-venv \
-        libfreetype6 libfontconfig1 libxrender1 libxtst6 libxi6 libgl1 fontconfig \
+        libfreetype6 libfontconfig1 libxrender1 libxtst6 libxi6 libgl1 fontconfig libgtk-3-0t64 \
     && rm -rf /var/lib/apt/lists/*
 
 # Audiveris ships an Ubuntu installer with its own Java runtime.

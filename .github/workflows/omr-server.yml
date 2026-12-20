@@ -1,0 +1,70 @@
+name: OMR server (Audiveris)
+on:
+  push:
+    paths: ['server/omr/**', '.github/workflows/omr-server.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t hapk-omr server/omr
+      - name: Start server
+        run: |
+          docker run -d --name omr -p 7860:7860 hapk-omr
+          for i in $(seq 1 60); do curl -sf http://localhost:7860/health && break; sleep 3; done
+          echo; curl -sf http://localhost:7860/health
+      - name: Recognize sample scores
+        run: |
+          mkdir -p omr-test
+          curl -fsSL -o omr-test/ave-maria.pdf https://raw.githubusercontent.com/Audiveris/audiveris/5.11.0/data/examples/SchbAvMaSample.pdf
+          curl -fsSL -o omr-test/chula.png https://raw.githubusercontent.com/Audiveris/audiveris/5.11.0/data/examples/chula.png
+          for f in omr-test/ave-maria.pdf omr-test/chula.png; do
+            code=$(curl -s -o "$f.json" -w '%{http_code}' -H 'Origin: https://cuongquocnguyen211-hub.github.io' -F "file=@$f" http://localhost:7860/omr)
+            echo "$f -> HTTP $code"
+            python3 server/omr/check_result.py "$f.json"
+          done
+      - name: Server log
+        if: always()
+        run: docker logs omr 2>&1 | tail -50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: omr-test-results
+          path: omr-test/*.json
+
+  deploy:
+    # Publishes server/omr to a free Hugging Face Space once the owner has added
+    # a Hugging Face token (write access) as the repository secret HF_TOKEN.
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_SPACE: ${{ vars.HF_SPACE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to Hugging Face Space
+        if: env.HF_TOKEN != ''
+        run: |
+          pip install -q "huggingface_hub>=0.26"
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          user = api.whoami()["name"]
+          space = os.environ.get("HF_SPACE") or f"{user}/hoa-am-phoi-khi-omr"
+          api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
+          api.upload_folder(folder_path="server/omr", repo_id=space, repo_type="space", commit_message="Deploy OMR server from GitHub")
+          sub = space.replace("/", "-").replace("_", "-").lower()
+          print(f"Deployed. Server address for the app: https://{sub}.hf.space")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"### OMR server deployed\n\nPaste this address into the app (Settings → Sheet music reading):\n\n`https://{sub}.hf.space`\n")
+          PY
+      - name: No token yet
+        if: env.HF_TOKEN == ''
+        run: echo "HF_TOKEN secret not set; skipping Hugging Face deployment."

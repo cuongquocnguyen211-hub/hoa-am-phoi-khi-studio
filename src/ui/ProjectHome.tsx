@@ -5,10 +5,12 @@ import { getBlob } from '../storage/db';
 import { fetchRemoteFile } from '../storage/sync';
 import { analyzeAudio, type AudioAnalysis } from '../analysis/audio';
 import { Badge, Card, fmtTime } from './common';
+import { canRecognize, getOmrUrl, recognizeSheet, type OmrResult } from '../omr/client';
 
-export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetTempo, onDeleteFile, sourceError }: {
+export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetTempo, onDeleteFile, onOmrResult, onOpenSettings, sourceError }: {
   project: Project; onUpload: (files: File[] | Blob[], names?: string[]) => void; onUseAsSource: (f: FileMeta) => void; onRename: (t: string) => void;
   onSetTempo: (bpm: number) => void; onDeleteFile: (f: FileMeta) => void; sourceError: string | null;
+  onOmrResult: (from: FileMeta, r: OmrResult) => void; onOpenSettings: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -34,18 +36,20 @@ export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetT
         <input ref={input} type="file" multiple hidden accept=".musicxml,.xml,.mxl,.mid,.midi,.mp3,.wav,.m4a,.aac,.ogg,.pdf,.png,.jpg,.jpeg,.heic,audio/*,image/*,application/pdf"
           onChange={(e) => { if (e.target.files) onUpload(Array.from(e.target.files)); e.target.value = ''; }} />
         <Recorder onDone={(b) => onUpload([b], [`Recording ${new Date().toLocaleString().replace(/[/:]/g, '-')}.${b.type.includes('mp4') ? 'm4a' : 'webm'}`])} />
-        <p className="muted small">{t('Best results: export MusicXML from MuseScore, Finale, Sibelius, Dorico or a scanning app (e.g. PlayScore 2 / Newzik on iPhone). PDF and photos are stored and viewable; automatic reading of printed notation (OMR) is planned for the server-side phase and is not done yet, so the app will not guess notes from images.')}</p>
+        <p className="muted small">{t('PDF and photos of printed sheet music: press "Read notes" next to the file. The app reads the notation (OMR) and marks the measures to check. MusicXML exported from MuseScore, Finale, Sibelius or Dorico is still the most exact source.')}</p>
       </Card>
       <Card title={t('Files ({n})', { n: project.files.length })}>
         {project.files.length === 0 ? <p className="muted">{t('No files yet.')}</p> : (
-          <ul className="files">{project.files.map((f) => <FileRow key={f.id} project={project} f={f} isSource={project.source?.fileId === f.id} onUse={() => onUseAsSource(f)} onDelete={() => onDeleteFile(f)} />)}</ul>
+          <ul className="files">{project.files.map((f) => <FileRow key={f.id} project={project} f={f} isSource={project.source?.fileId === f.id} onUse={() => onUseAsSource(f)} onDelete={() => onDeleteFile(f)} onOmr={(r) => onOmrResult(f, r)} onOpenSettings={onOpenSettings} />)}</ul>
         )}
       </Card>
     </div>
   );
 }
 
-function FileRow({ project, f, isSource, onUse, onDelete }: { project: Project; f: FileMeta; isSource: boolean; onUse: () => void; onDelete: () => void }) {
+function FileRow({ project, f, isSource, onUse, onDelete, onOmr, onOpenSettings }: {
+  project: Project; f: FileMeta; isSource: boolean; onUse: () => void; onDelete: () => void; onOmr: (r: OmrResult) => void; onOpenSettings: () => void;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [aa, setAa] = useState<AudioAnalysis | null>(null);
@@ -65,7 +69,30 @@ function FileRow({ project, f, isSource, onUse, onDelete }: { project: Project; 
     try { const b = (await getBlob(`${project.id}/${f.id}`)) ?? (await fetchRemoteFile(project, f.id)); if (b) setAa(await analyzeAudio(b)); }
     catch (e) { setErr(`Could not decode audio: ${(e as Error).message}`); } finally { setBusy(false); }
   };
+  const [omrBusy, setOmrBusy] = useState(false);
+  const [omrSecs, setOmrSecs] = useState(0);
+  const [needServer, setNeedServer] = useState(false);
+  useEffect(() => {
+    if (!omrBusy) return;
+    const timer = setInterval(() => setOmrSecs((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [omrBusy]);
+  const runOmr = async () => {
+    setErr(null); setNeedServer(false);
+    if (!getOmrUrl()) { setNeedServer(true); return; }
+    if (!canRecognize(f.name)) { setErr(t('This picture format cannot be read. Save the photo as JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible) and upload it again.')); return; }
+    setOmrBusy(true); setOmrSecs(0);
+    try {
+      const b = (await getBlob(`${project.id}/${f.id}`)) ?? (await fetchRemoteFile(project, f.id));
+      if (!b) throw new Error(t('File is not on this device yet. Sign in and sync to download it.'));
+      onOmr(await recognizeSheet(b, f.name));
+    } catch (e) {
+      const m = (e as Error).message;
+      setErr(m === 'UNREACHABLE' ? t('Could not reach the sheet-music reading server. If it has not been used for a while it may be waking up: wait a minute and try again.') : t('Reading failed: {e}', { e: m }));
+    } finally { setOmrBusy(false); }
+  };
   const audio = f.kind === 'audio' || f.kind === 'recording';
+  const sheet = f.kind === 'pdf' || f.kind === 'image';
   return (
     <li>
       <div className="file-row">
@@ -74,11 +101,14 @@ function FileRow({ project, f, isSource, onUse, onDelete }: { project: Project; 
         <span className="muted small">{(f.size / 1024).toFixed(0)} KB{f.localMissing ? ` · ${t('in cloud')}` : ''}</span>
         {(f.kind === 'musicxml' || f.kind === 'midi') && !isSource && <button className="btn small" onClick={onUse}>{t('Use as source')}</button>}
         {isSource && <Badge tone="good">{t('source')}</Badge>}
-        {(audio || f.kind === 'pdf' || f.kind === 'image') && <button className="btn small" onClick={toggle}>{open ? 'Hide' : audio ? 'Listen' : 'View'}</button>}
-        {audio && <button className="btn small" disabled={busy} onClick={runAudio}>{busy ? 'Analysing…' : 'Analyse audio'}</button>}
+        {(audio || f.kind === 'pdf' || f.kind === 'image') && <button className="btn small" onClick={toggle}>{open ? t('Hide') : audio ? t('Listen') : t('View')}</button>}
+        {audio && <button className="btn small" disabled={busy} onClick={runAudio}>{busy ? t('Analysing…') : t('Analyse audio')}</button>}
+        {sheet && <button className="btn small primary" disabled={omrBusy} onClick={runOmr}>{omrBusy ? t('Reading… {t}', { t: fmtTime(omrSecs) }) : t('Read notes')}</button>}
         <button className="btn small ghost" onClick={onDelete} aria-label={t('Remove file')}>✕</button>
       </div>
       {err && <div className="error small">{err}</div>}
+      {omrBusy && <div className="note small">{t('Reading the notation. One page usually takes 30 seconds to 2 minutes; longer if the server was asleep.')}</div>}
+      {needServer && <div className="note small">{t('Reading notes from PDF or photos needs the free sheet-music reading server. Set it up once in Settings.')} <button className="btn small" onClick={onOpenSettings}>{t('Open Settings')}</button></div>}
       {open && url && audio && <audio controls src={url} className="audio" preload="metadata" />}
       {open && url && f.kind === 'image' && <img src={url} alt={f.name} className="preview" />}
       {open && url && f.kind === 'pdf' && <object data={url} type="application/pdf" className="pdf"><a href={url} target="_blank" rel="noreferrer">Open PDF</a></object>}

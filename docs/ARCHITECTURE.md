@@ -24,7 +24,9 @@ Playback/export       playback/    look-ahead Web Audio scheduler, mixer, GM sou
                       export/      MusicXML, MIDI, WAV, MP3, ZIP (all parts), chord chart, ChordPro, performance notes
 Storage               storage/db   IndexedDB (offline-first: projects, file blobs)
                       storage/sync Supabase Auth + Postgres + Storage, realtime change notifications
-Server (Phase 3)      Python worker: music21, MuseScore CLI (PDF engraving), FluidSynth (realistic audio), Basic Pitch + Demucs (audio→MIDI), Audiveris (PDF/image OMR)
+omr/                 OMR client (server address, upload, merge page movements) + reviewer (per-measure beat/range checks embedded in the MusicXML)
+OMR server (done)     server/omr: Docker, Audiveris 5.11 batch → MusicXML, Tesseract eng+vie for lyrics, FastAPI; free Hugging Face Space, deployed by CI
+Server (Phase 3)      Python worker: music21, MuseScore CLI (PDF engraving), FluidSynth (realistic audio), Basic Pitch + Demucs (audio→MIDI)
 ```
 
 **Single source of truth**: every arrangement is one `Score` object (notes in concert pitch). The conductor score, every individual part, the timeline, playback and every export are generated from it, so editing a note in a part changes the full score and vice-versa.
@@ -53,7 +55,8 @@ Sync: local-first. Every local save bumps `rev`; the sync pushes dirty projects,
 
 - **Phase 1 (done in v0.1)**: PWA shell, offline DB, cloud sync, uploads/recording, MusicXML/MIDI import, analysis, emotion map, recommendations.
 - **Phase 2 (v0.1 first version, continuing)**: arranger with 7 styles, individual parts, conductor score, timeline, playback/mixer, note editor, exports. Next: richer editing (drag notes, copy/paste, re-generate one section/instrument), multiple lyric verses, modulation tracking, more idioms per style, swing playback.
-- **Phase 3**: server worker (Docker): Audiveris OMR for PDF/JPG/PNG, Basic Pitch + Demucs for audio → MIDI, music21 validation, MuseScore engraved PDFs, FluidSynth/high-quality sample rendering, performance optimization (Web Worker for arranging).
+- **OMR (done, Dec 2026)**: PDF/JPG/PNG → Audiveris server → reviewed MusicXML → analysis/arranging. Next: show flagged measures highlighted on the score next to the page image; in-app correction of misread notes.
+- **Phase 3**: server worker (Docker): Basic Pitch + Demucs for audio → MIDI, music21 validation, MuseScore engraved PDFs, FluidSynth/high-quality sample rendering, performance optimization (Web Worker for arranging).
 
 ## 6. Reference material status
 

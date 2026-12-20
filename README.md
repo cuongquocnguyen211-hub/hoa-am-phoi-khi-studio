@@ -11,9 +11,10 @@ An installable web app (PWA) for **Windows and iPhone** that analyses music, map
 - Arranger, 7 styles (Faithful, Acoustic, Contemporary Band, Cinematic Orchestra, Gospel, Classical, Contemporary Worship): intro, verses with an intensity arc, ending tag, melody-safe reharmonization, countermelodies, call-and-response, fills, SATB choir part-writing, correct ranges and transpositions.
 - Conductor score (transposed or concert pitch) and individual parts rendered as notation; note editor (changes update score and parts together).
 - Timeline (who plays what, where), quality control with auto-fix, playback with solo/mute/volume and a moving cursor.
+- **Read notes from PDF and photos (OMR)**: a "Read notes" button sends printed sheet music to your own free Audiveris server (see below) and imports the result as MusicXML. Every measure is checked (beats vs time signature, range); suspicious measures are listed for checking against the page, never silently "fixed".
 - Export: MusicXML (full score, concert-pitch score, every part), MIDI (full and per part), WAV, MP3, ZIP package, chord chart, ChordPro, performance instructions, print/PDF.
 
-Not yet (planned, see `docs/ARCHITECTURE.md`): reading printed notation from PDF/photos (OMR), audio-to-notes transcription, studio-quality server audio rendering, engraved PDFs via MuseScore.
+Not yet (planned, see `docs/ARCHITECTURE.md`): audio-to-notes transcription, studio-quality server audio rendering, engraved PDFs via MuseScore.
 
 ## Run locally
 ```bash
@@ -38,3 +39,12 @@ Then:
 5. In the app: Settings → paste both → Save → create an account / sign in. Do the same sign-in on the other device.
 
 (Or set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as build variables so users only need to sign in.)
+
+## Sheet music reading server (OMR, one-time setup, ~10 minutes)
+Reading PDF/JPG/PNG uses [Audiveris](https://github.com/Audiveris/audiveris) in Docker (`server/omr`), hosted on a free Hugging Face Space. Step-by-step guide (Vietnamese): [`docs/OMR-SETUP.md`](docs/OMR-SETUP.md).
+1. Create a free account at huggingface.co and an access token with **Write** permission.
+2. GitHub repository → Settings → Secrets and variables → Actions → New repository secret `HF_TOKEN` = the token.
+3. Actions → *OMR server (Audiveris)* → Run workflow (it also runs on every change to `server/omr` on `main`). It tests the server on sample scores, creates the Space `<your-hf-name>/hoa-am-phoi-khi-omr` and prints its address.
+4. In the app: Settings → Sheet music reading → paste `https://<your-hf-name>-hoa-am-phoi-khi-omr.hf.space` → Save and test.
+
+Any Docker host with ~2 GB RAM works too: `docker build -t omr server/omr && docker run -p 7860:7860 omr`. Allowed browser origins are set with `OMR_ALLOWED_ORIGINS`.

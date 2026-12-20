@@ -51,8 +51,8 @@ const VI: Record<string, string> = {
   // project home
   'Title': 'Tên', 'Source': 'Bản nguồn', 'Tempo': 'Nhịp độ', 'Upload music': 'Tải nhạc lên',
   'Tap to choose or drop files': 'Chạm để chọn hoặc kéo thả file vào đây',
-  'Best results: export MusicXML from MuseScore, Finale, Sibelius, Dorico or a scanning app (e.g. PlayScore 2 / Newzik on iPhone). PDF and photos are stored and viewable; automatic reading of printed notation (OMR) is planned for the server-side phase and is not done yet, so the app will not guess notes from images.':
-    'Tốt nhất: xuất MusicXML từ MuseScore, Finale, Sibelius, Dorico hoặc ứng dụng quét bản nhạc (ví dụ PlayScore 2 / Newzik trên iPhone). PDF và ảnh được lưu và xem được; tính năng tự đọc bản nhạc in (OMR) sẽ có ở giai đoạn sau, nên hiện ứng dụng không đoán nốt nhạc từ hình ảnh.',
+  'PDF and photos of printed sheet music: press "Read notes" next to the file. The app reads the notation (OMR) and marks the measures to check. MusicXML exported from MuseScore, Finale, Sibelius or Dorico is still the most exact source.':
+    'PDF và ảnh chụp bản nhạc in: bấm "Đọc nốt nhạc" bên cạnh file. Ứng dụng sẽ đọc nốt nhạc (OMR) và đánh dấu những ô nhịp cần kiểm tra lại. File MusicXML xuất từ MuseScore, Finale, Sibelius hoặc Dorico vẫn là nguồn chính xác nhất.',
   'Files ({n})': 'File ({n})', 'No files yet.': 'Chưa có file.', 'Use as source': 'Dùng làm bản nguồn', 'source': 'bản nguồn',
   'Hide': 'Ẩn', 'Listen': 'Nghe', 'View': 'Xem', 'Analyse audio': 'Phân tích âm thanh', 'Analysing…': 'Đang phân tích…', 'Remove file': 'Xóa file',
   'in cloud': 'trên đám mây', '● Record audio': '● Thu âm', 'Stop ({t})': 'Dừng ({t})',
@@ -140,4 +140,27 @@ const VI: Record<string, string> = {
   'Account created. Check your email to confirm, then sign in.': 'Đã tạo tài khoản. Hãy kiểm tra email để xác nhận rồi đăng nhập.',
   'Sign-in link sent to your email.': 'Đã gửi liên kết đăng nhập vào email.', 'Disconnect cloud': 'Ngắt kết nối đám mây', 'About': 'Giới thiệu',
   'Last sync: pushed {a}, pulled {b}, files {c}': 'Lần đồng bộ gần nhất: gửi {a}, nhận {b}, file {c}',
+  // sheet music reading (OMR)
+  'Read notes': 'Đọc nốt nhạc', 'Reading… {t}': 'Đang đọc… {t}', 'Open Settings': 'Mở Cài đặt', 'Reading failed: {e}': 'Đọc không thành công: {e}',
+  'Reading the notation. One page usually takes 30 seconds to 2 minutes; longer if the server was asleep.': 'Đang đọc bản nhạc. Mỗi trang thường mất từ 30 giây đến 2 phút; lâu hơn nếu máy chủ đang "ngủ".',
+  'Reading notes from PDF or photos needs the free sheet-music reading server. Set it up once in Settings.': 'Để đọc nốt nhạc từ PDF hoặc ảnh, cần máy chủ đọc bản nhạc miễn phí. Chỉ cần cài đặt một lần trong mục Cài đặt.',
+  'Could not reach the sheet-music reading server. If it has not been used for a while it may be waking up: wait a minute and try again.': 'Không kết nối được máy chủ đọc bản nhạc. Nếu lâu rồi chưa dùng, máy chủ có thể đang khởi động lại: xin chờ khoảng một phút rồi thử lại.',
+  'This picture format cannot be read. Save the photo as JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible) and upload it again.': 'Không đọc được định dạng ảnh này. Hãy lưu ảnh dạng JPG hoặc PNG (trên iPhone: Cài đặt → Camera → Định dạng → Tương thích nhất) rồi tải lên lại.',
+  'Notes read. {n} measure(s) are marked for checking (see Analysis).': 'Đã đọc xong nốt nhạc. Có {n} ô nhịp được đánh dấu cần kiểm tra (xem mục Phân tích).',
+  'Notes read. Please compare with the printed page.': 'Đã đọc xong nốt nhạc. Xin so lại với bản in.',
+  'Sheet music reading (PDF & photos)': 'Đọc bản nhạc (PDF và ảnh)',
+  'Reading notes from PDF or photos uses Audiveris, a free open-source program that needs more power than a phone has, so it runs on your own free server (Hugging Face). Your files are only processed there and are deleted right after.': 'Việc đọc nốt nhạc từ PDF hoặc ảnh dùng Audiveris, một chương trình miễn phí, mã nguồn mở. Chương trình này cần máy mạnh hơn điện thoại, nên chạy trên máy chủ miễn phí của riêng Mục sư (Hugging Face). File chỉ được xử lý ở đó và bị xóa ngay sau đó.',
+  'Server address': 'Địa chỉ máy chủ', 'Save and test': 'Lưu và kiểm tra', 'Connecting…': 'Đang kết nối…',
+  'Connected: {e}. You can now press "Read notes" next to a PDF or photo.': 'Đã kết nối: {e}. Bây giờ có thể bấm "Đọc nốt nhạc" bên cạnh file PDF hoặc ảnh.',
+  'Could not connect ({e}). Check the address; a server that was asleep can take a minute to wake up, then try again.': 'Không kết nối được ({e}). Hãy kiểm tra lại địa chỉ; máy chủ đang "ngủ" có thể mất khoảng một phút để khởi động, rồi thử lại.',
+  'Tips for good results: use the original PDF or a straight, sharp, well-lit photo of one page; printed music reads well, handwriting does not.': 'Mẹo để đọc chính xác: dùng file PDF gốc, hoặc ảnh chụp thẳng, rõ nét, đủ sáng, mỗi ảnh một trang; bản nhạc in đọc tốt, bản viết tay thì không.',
+  'This score was read automatically from an image (OMR). Compare it with the printed page before relying on it.': 'Bản nhạc này được đọc tự động từ hình ảnh (OMR). Xin so lại với bản in trước khi sử dụng.',
+  'Check measures {m}: the notes add up to more beats than the time signature (a duration, dot or rest was probably misread).': 'Kiểm tra ô nhịp {m}: tổng trường độ nhiều hơn số chỉ nhịp (có thể đọc sai hình nốt, dấu chấm dôi hoặc dấu lặng).',
+  'Check measures {m}: the notes add up to fewer beats than the time signature (a note, dot or rest may be missing).': 'Kiểm tra ô nhịp {m}: tổng trường độ ít hơn số chỉ nhịp (có thể thiếu nốt, dấu chấm dôi hoặc dấu lặng).',
+  'Check measures {m}: a note is far outside the usual range (a ledger line or clef may have been misread).': 'Kiểm tra ô nhịp {m}: có nốt nằm quá xa tầm âm thông thường (có thể đọc sai dòng kẻ phụ hoặc khóa nhạc).',
+  'No notes were recognized in part "{p}".': 'Không nhận ra nốt nào trong bè "{p}".',
+  'Section {n} of the recognized score has a different number of staves and was left out; check the end of the piece.': 'Phần {n} của bản nhạc có số khuông khác và đã bị bỏ ra; xin kiểm tra đoạn cuối bài.',
+  'Recognition note: {d}': 'Ghi chú khi đọc: {d}',
+  'Page {p}: the reader had trouble with measure {m} of that page; check it.': 'Trang {p}: chương trình gặp khó khi đọc ô nhịp thứ {m} của trang đó; xin kiểm tra lại.',
+  'Lyrics were read by text recognition; Vietnamese accents and syllable splits may be wrong.': 'Lời ca được đọc bằng nhận dạng chữ; dấu tiếng Việt và cách tách âm tiết có thể sai.',
 };

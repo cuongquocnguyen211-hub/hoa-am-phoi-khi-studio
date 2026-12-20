@@ -3,6 +3,7 @@ import { t } from './i18n';
 import { getCloudConfig, getSession, sendMagicLink, setCloudConfig, signIn, signOut, signUp, syncNow, type SyncReport } from '../storage/sync';
 import { Card } from './common';
 import { checkOmrServer, getOmrUrl, setOmrUrl } from '../omr/client';
+import { checkAudioServer, getAudioUrl, setAudioUrl } from '../audio/client';
 
 export function SettingsView({ onSynced, installPrompt }: { onSynced: () => void; installPrompt: (() => void) | null }) {
   const cfg = getCloudConfig();
@@ -58,6 +59,7 @@ export function SettingsView({ onSynced, installPrompt }: { onSynced: () => void
         {msg && <p className="note">{msg}</p>}
       </Card>
       <OmrSettings />
+      <AudioSettings />
       <Card title={t('About')}>
         <p className="muted small">Hòa Âm Phối Khí Studio v0.1 · analysis and arranging run on your device; cloud storage only holds your own projects (row-level security). References: Open Music Theory; Belkin, Artistic Orchestration & Principles of Counterpoint; MIT 21M.302 voice-leading summaries; Krumhansl key profiles; Gabrielsson & Lindström emotion cues.</p>
       </Card>
@@ -89,6 +91,34 @@ function OmrSettings() {
       </div>
       {msg && <p className={msg.ok ? 'note' : 'error'}>{msg.text}</p>}
       <p className="muted small">{t('Tips for good results: use the original PDF or a straight, sharp, well-lit photo of one page; printed music reads well, handwriting does not.')}</p>
+    </Card>
+  );
+}
+
+function AudioSettings() {
+  const [url, setUrl] = useState(getAudioUrl());
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const test = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      setAudioUrl(url);
+      const h = await checkAudioServer(url.trim().replace(/\/+$/, ''));
+      setMsg({ ok: true, text: t('Connected: {e}. You can now press "Transcribe to notes" next to a recording.', { e: h.engine ?? 'Basic Pitch' }) });
+    } catch (e) {
+      setMsg({ ok: false, text: t('Could not connect ({e}). Check the address; a server that was asleep can take a minute to wake up, then try again.', { e: t((e as Error).message) }) });
+    } finally { setBusy(false); }
+  };
+  return (
+    <Card title={t('Transcription from recordings (MP3)')}>
+      <p>{t('Writing down notes from a recording uses Demucs (separates voice, bass, drums and other instruments) and Basic Pitch (turns sound into notes), free open-source programs that need more power than a phone has. They run on your own server (Google Cloud Run). Your recordings are only processed there and are deleted right after.')}</p>
+      <label className="block">{t('Server address')} <input value={url} onChange={(e) => setUrl(e.target.value.trim())} placeholder="https://hoa-am-phoi-khi-audio-….run.app" /></label>
+      <div className="row wrap">
+        <button className="btn primary" disabled={!url || busy} onClick={test}>{busy ? t('Connecting…') : t('Save and test')}</button>
+        {getAudioUrl() && <button className="btn ghost small" onClick={() => { setAudioUrl(''); setUrl(''); setMsg(null); }}>{t('Remove')}</button>}
+      </div>
+      {msg && <p className={msg.ok ? 'note' : 'error'}>{msg.text}</p>}
+      <p className="muted small">{t('Tips for good results: a clear recording where the melody is sung or played distinctly; one song per file, up to 10 minutes. Live recordings with much echo or several singers on the melody give less exact results.')}</p>
     </Card>
   );
 }

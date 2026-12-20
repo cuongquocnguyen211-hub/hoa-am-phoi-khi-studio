@@ -37,6 +37,8 @@ function parseHash(): { pid?: string; tab?: Tab } {
   return m ? { pid: m[1], tab: (m[2] as Tab) || 'home' } : {};
 }
 
+const embedded = (() => { try { return window.self !== window.top; } catch { return true; } })();
+
 export function App() {
   const mobile = useMobile();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -231,6 +233,7 @@ export function App() {
           <div className="row">{syncBadge}<button className="btn ghost" onClick={() => { setProject({ ...newProject('Settings'), id: '__settings' }); setTab('settings'); }}>Settings</button></div>
         </header>
         <main className="home-main">
+          {embedded && <div className="preview-note">Preview mode: this embedded preview cannot download files, print, record, install or sync. Use the installed app for those.</div>}
           <div className="row wrap">
             <button className="btn primary big" onClick={() => createProject(false)}>+ New project</button>
             <button className="btn big" onClick={() => createProject(true)}>Try the demo (Amazing Grace)</button>

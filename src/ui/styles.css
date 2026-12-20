@@ -173,3 +173,5 @@ pre.chart { white-space: pre-wrap; background: var(--panel2); padding: .7rem; bo
   .score-view { background: #fff; }
   .no-print { display: none !important; }
 }
+
+.preview-note { background: #2a2414; border: 1px solid #5b4214; color: var(--accent); border-radius: 10px; padding: .6rem .8rem; font-size: .88rem; }

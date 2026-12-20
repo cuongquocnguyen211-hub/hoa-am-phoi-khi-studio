@@ -81,8 +81,8 @@ function OmrSettings() {
   };
   return (
     <Card title={t('Sheet music reading (PDF & photos)')}>
-      <p>{t('Reading notes from PDF or photos uses Audiveris, a free open-source program that needs more power than a phone has, so it runs on your own free server (Hugging Face). Your files are only processed there and are deleted right after.')}</p>
-      <label className="block">{t('Server address')} <input value={url} onChange={(e) => setUrl(e.target.value.trim())} placeholder="https://ten-cua-ban-hoa-am-phoi-khi-omr.hf.space" /></label>
+      <p>{t('Reading notes from PDF or photos uses Audiveris, a free open-source program that needs more power than a phone has, so it runs on your own server (Google Cloud Run, free for light use). Your files are only processed there and are deleted right after.')}</p>
+      <label className="block">{t('Server address')} <input value={url} onChange={(e) => setUrl(e.target.value.trim())} placeholder="https://hoa-am-phoi-khi-omr-….run.app" /></label>
       <div className="row wrap">
         <button className="btn primary" disabled={!url || busy} onClick={test}>{busy ? t('Connecting…') : t('Save and test')}</button>
         {getOmrUrl() && <button className="btn ghost small" onClick={() => { setOmrUrl(''); setUrl(''); setMsg(null); }}>{t('Remove')}</button>}

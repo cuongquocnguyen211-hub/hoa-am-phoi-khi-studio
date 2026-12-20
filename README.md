@@ -40,11 +40,10 @@ Then:
 
 (Or set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as build variables so users only need to sign in.)
 
-## Sheet music reading server (OMR, one-time setup, ~10 minutes)
-Reading PDF/JPG/PNG uses [Audiveris](https://github.com/Audiveris/audiveris) in Docker (`server/omr`), hosted on a free Hugging Face Space. Step-by-step guide (Vietnamese): [`docs/OMR-SETUP.md`](docs/OMR-SETUP.md).
-1. Create a free account at huggingface.co and an access token with **Write** permission.
-2. GitHub repository → Settings → Secrets and variables → Actions → New repository secret `HF_TOKEN` = the token.
-3. Actions → *OMR server (Audiveris)* → Run workflow (it also runs on every change to `server/omr` on `main`). It tests the server on sample scores, creates the Space `<your-hf-name>/hoa-am-phoi-khi-omr` and prints its address.
-4. In the app: Settings → Sheet music reading → paste `https://<your-hf-name>-hoa-am-phoi-khi-omr.hf.space` → Save and test.
+## Sheet music reading server (OMR, one-time setup, ~15 minutes)
+Reading PDF/JPG/PNG uses [Audiveris](https://github.com/Audiveris/audiveris) in Docker (`server/omr`), CI-tested on sample scores by `.github/workflows/omr-server.yml`. Default host: **Google Cloud Run** (bills per request; light use fits the free tier). Step-by-step guide (Vietnamese): [`docs/OMR-SETUP.md`](docs/OMR-SETUP.md).
+1. Google Cloud console: accept terms and create a billing account.
+2. [Open this repository in Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/cuongquocnguyen211-hub/hoa-am-phoi-khi-studio&cloudshell_git_branch=main&cloudshell_workspace=.) and run `bash server/omr/deploy-cloud-run.sh` (creates/uses a project, enables Cloud Run/Build/Artifact Registry, deploys 2 vCPU / 4 GiB, concurrency 1, scale to zero) – it prints the `https://….run.app` address.
+3. In the app: Settings → Sheet music reading → paste the address → Save and test.
 
-Any Docker host with ~2 GB RAM works too: `docker build -t omr server/omr && docker run -p 7860:7860 omr`. Allowed browser origins are set with `OMR_ALLOWED_ORIGINS`.
+Other hosts: any Docker host with ~2 GB RAM (`docker build -t omr server/omr && docker run -p 7860:7860 omr`). A Hugging Face Space deploy is available in the workflow (Docker Spaces need a PRO plan): set repository variable `OMR_DEPLOY_HF=true` and secret `HF_TOKEN`. Allowed browser origins: `OMR_ALLOWED_ORIGINS`.

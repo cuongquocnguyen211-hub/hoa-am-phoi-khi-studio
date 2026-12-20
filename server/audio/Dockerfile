@@ -25,9 +25,9 @@ RUN pip install --no-cache-dir \
 RUN python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
     && chmod -R a+rX /opt/models
 
-RUN useradd -m -u 1000 audio
+RUN useradd -m -u 1000 worker
 USER 1000
-WORKDIR /home/audio/app
+WORKDIR /home/worker/app
 COPY --chown=1000 app.py transcribe.py ./
 # warm the Basic Pitch model import (fails the build early if something is missing)
 RUN python -c "import transcribe as t; t._bp_model(); print('ok', t.demucs_available())"

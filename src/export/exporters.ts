@@ -17,7 +17,7 @@ export function download(data: Blob | string, filename: string, mime = 'applicat
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export const safeName = (s: string) => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'score';
+export const safeName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'score';
 
 export function scoreToMidi(score: Score, partIds?: string[]): Uint8Array {
   const midi = new Midi();

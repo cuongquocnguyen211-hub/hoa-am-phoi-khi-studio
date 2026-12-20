@@ -2,6 +2,9 @@
 // in the code and wrapped in t(); the Vietnamese dictionary below is looked up
 // by the English text. Missing entries fall back to English.
 
+import type { Score } from '../core/model';
+import { VI_MUSIC } from './i18n-music';
+
 export type Lang = 'en' | 'vi';
 const KEY = 'hapk-lang';
 
@@ -15,15 +18,109 @@ export let lang: Lang = (() => {
 
 export function setLang(l: Lang) {
   lang = l;
+  cache.clear();
   try { localStorage.setItem(KEY, l); } catch { /* ignore */ }
   document.documentElement.lang = l;
 }
 
-/** Translate; `vars` replaces {name} placeholders. */
+/** Fill {name} placeholders without translating (for text that is stored, e.g. arranger notes). */
+export function en(s: string, vars?: Record<string, string | number>): string {
+  let out = s;
+  if (vars) for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v));
+  return out;
+}
+
+/**
+ * Translate. With `vars`, `en` is a template key and {name} placeholders are
+ * filled (string values are translated too). Without `vars`, `en` may also be
+ * a finished English sentence produced by the analysis/arranger: it is matched
+ * against the template keys so generated text follows the chosen language.
+ */
 export function t(en: string, vars?: Record<string, string | number>): string {
-  let s = lang === 'vi' ? VI[en] ?? en : en;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  if (lang !== 'vi') {
+    let s = en;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+    return s;
+  }
+  if (!vars) return tr(en);
+  let s = VI[en] ?? en;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(typeof v === 'string' ? tr(v) : String(v));
   return s;
+}
+
+/** Copy of a score whose part names, section labels, roles and notation texts follow the chosen language (for display and export). */
+export function localizeScore(score: Score): Score {
+  if (lang !== 'vi') return score;
+  return {
+    ...score,
+    sections: score.sections.map((s) => ({ ...s, label: t(s.label) })),
+    parts: score.parts.map((p) => ({
+      ...p, name: t(p.name), texts: p.texts.map((x) => ({ ...x, text: t(x.text) })),
+      roleBySection: p.roleBySection ? Object.fromEntries(Object.entries(p.roleBySection).map(([k, v]) => [k, t(v)])) : p.roleBySection,
+    })),
+  };
+}
+
+const cache = new Map<string, string>();
+let patterns: { re: RegExp; names: string[]; vi: string }[] | null = null;
+
+function compile() {
+  const out: { re: RegExp; names: string[]; vi: string; lit: number }[] = [];
+  for (const [k, vi] of Object.entries(VI)) {
+    if (!k.includes('{')) continue;
+    const names: string[] = [];
+    const src = k.split(/(\{\w+\})/).map((seg) => {
+      const m = /^\{(\w+)\}$/.exec(seg);
+      if (m) { names.push(m[1]); return '([\\s\\S]+?)'; }
+      return seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }).join('');
+    out.push({ re: new RegExp(`^${src}$`), names, vi, lit: k.replace(/\{\w+\}/g, '').length });
+  }
+  out.sort((a, b) => b.lit - a.lit);
+  return out;
+}
+
+const SOLFEGE: Record<string, string> = { C: 'Đô', D: 'Rê', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+const ACC: Record<string, string> = { '#': '♯', '♯': '♯', b: '♭', '♭': '♭', '': '' };
+
+/** Translate a finished English string (exact entry, key name, template match, or list of those). */
+function tr(s: string, depth = 0): string {
+  if (lang !== 'vi' || !s) return s;
+  const hit = cache.get(s);
+  if (hit !== undefined) return hit;
+  let out: string | undefined = VI[s];
+  if (out === undefined) {
+    // key names: "G major" -> "Sol trưởng", "F# minor" -> "Fa♯ thứ"
+    const km = /^([A-G])([#b♯♭]?) (major|minor)$/.exec(s);
+    if (km) out = `${SOLFEGE[km[1]]}${ACC[km[2]]} ${km[3] === 'major' ? 'trưởng' : 'thứ'}`;
+    // section with intensity dots: "Verse 2 · A [●●●]"
+    const dots = /^([\s\S]+) \[(●+)\]$/.exec(s);
+    if (!km && dots && depth < 6) out = `${tr(dots[1], depth + 1)} [${dots[2]}]`;
+  }
+  if (out === undefined && depth < 6) {
+    patterns ??= compile();
+    for (const p of patterns) {
+      const m = p.re.exec(s);
+      if (!m) continue;
+      let v = p.vi;
+      p.names.forEach((n, i) => { v = v.split(`{${n}}`).join(tr(m[i + 1], depth + 1)); });
+      out = v;
+      break;
+    }
+  }
+  if (out === undefined && depth < 6) {
+    // lists produced by the analysis: "a; b; c", "a, b", "A → B"
+    for (const sep of ['; ', ' → ', ' · ', ', ']) {
+      if (!s.includes(sep)) continue;
+      const parts = s.split(sep);
+      const tp = parts.map((x) => tr(x, depth + 1));
+      if (tp.some((x, i) => x !== parts[i])) { out = tp.join(sep); break; }
+    }
+  }
+  out ??= s;
+  if (cache.size > 5000) cache.clear();
+  cache.set(s, out);
+  return out;
 }
 
 const VI: Record<string, string> = {
@@ -164,3 +261,6 @@ const VI: Record<string, string> = {
   'Page {p}: the reader had trouble with measure {m} of that page; check it.': 'Trang {p}: chương trình gặp khó khi đọc ô nhịp thứ {m} của trang đó; xin kiểm tra lại.',
   'Lyrics were read by text recognition; Vietnamese accents and syllable splits may be wrong.': 'Lời ca được đọc bằng nhận dạng chữ; dấu tiếng Việt và cách tách âm tiết có thể sai.',
 };
+
+// generated-text vocabulary (analysis, arranger, QC); later keys refine earlier ones
+Object.assign(VI, VI_MUSIC);

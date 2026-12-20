@@ -751,7 +751,7 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
     return { id: s.id, label: s.label, start: s.start, end: s.end, measureFrom: Math.max(0, mFrom), measureTo: mTo, intensity: s.intensity, rehearsal: rehearsalLetter(i) };
   });
 
-  notes.push(`${style.name}: ${style.summary}`);
+  notes.push(`${style.name} style: ${style.summary}`);
   notes.push(`Harmony: ${style.harmony}`);
   notes.push(...plan.reharmNotes);
   notes.push(`Form: ${plan.spans.map((s) => `${s.label} [${'●'.repeat(s.intensity)}]`).join(' → ')}`);

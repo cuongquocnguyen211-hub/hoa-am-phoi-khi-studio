@@ -20,11 +20,11 @@ export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetT
       <Card title={t('Project')}>
         <label className="block">{t('Title')} <input value={project.title} onChange={(e) => onRename(e.target.value)} /></label>
         {src && <div className="row wrap">
-          <span>{t('Source')}: <strong>{project.source?.fileName ?? src.title}</strong></span>
+          <span>{t('Source')}: <strong>{t(project.source?.fileName ?? src.title)}</strong></span>
           <Badge>{src.parts.length} part(s)</Badge><Badge>{src.measures.length} measures</Badge>
           <label>{t('Tempo')} ♩= <input type="number" min={30} max={240} value={src.tempo} onChange={(e) => onSetTempo(Number(e.target.value))} style={{ width: 70 }} /></label>
         </div>}
-        {sourceError && <div className="error">{sourceError}</div>}
+        {sourceError && <div className="error">{t(sourceError)}</div>}
         {src && src.importWarnings.length > 0 && <ul className="warn-list">{src.importWarnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
       </Card>
       <Card title={t('Upload music')}>
@@ -113,9 +113,9 @@ function FileRow({ project, f, isSource, onUse, onDelete, onOmr, onOpenSettings 
       {open && url && f.kind === 'image' && <img src={url} alt={f.name} className="preview" />}
       {open && url && f.kind === 'pdf' && <object data={url} type="application/pdf" className="pdf"><a href={url} target="_blank" rel="noreferrer">Open PDF</a></object>}
       {aa && <div className="audio-an">
-        <div>{t('Duration')} {fmtTime(aa.duration)} · {t('Tempo')} ≈ <strong>{aa.tempo}</strong> BPM <Badge tone={aa.tempoConfidence > 0.6 ? 'good' : 'warn'}>{Math.round(aa.tempoConfidence * 100)}%</Badge> · {t('Key')} ≈ <strong>{aa.key}</strong> <Badge tone={aa.keyConfidence > 0.6 ? 'good' : 'warn'}>{Math.round(aa.keyConfidence * 100)}%</Badge></div>
-        <svg viewBox="0 0 120 30" className="loud" aria-label="Loudness curve">{aa.loudnessCurve.map((v, i) => <rect key={i} x={i * 2} y={30 - v * 0.3} width={1.6} height={v * 0.3} />)}</svg>
-        <ul className="muted small">{aa.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+        <div>{t('Duration')} {fmtTime(aa.duration)} · {t('Tempo')} ≈ <strong>{aa.tempo}</strong> BPM <Badge tone={aa.tempoConfidence > 0.6 ? 'good' : 'warn'}>{Math.round(aa.tempoConfidence * 100)}%</Badge> · {t('Key')} ≈ <strong>{t(aa.key)}</strong> <Badge tone={aa.keyConfidence > 0.6 ? 'good' : 'warn'}>{Math.round(aa.keyConfidence * 100)}%</Badge></div>
+        <svg viewBox="0 0 120 30" className="loud" aria-label={t('Loudness curve')}>{aa.loudnessCurve.map((v, i) => <rect key={i} x={i * 2} y={30 - v * 0.3} width={1.6} height={v * 0.3} />)}</svg>
+        <ul className="muted small">{aa.notes.map((n, i) => <li key={i}>{t(n)}</li>)}</ul>
       </div>}
     </li>
   );

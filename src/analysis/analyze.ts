@@ -1,4 +1,4 @@
-import type { ChordSymbol, Mode, Note, Score } from '../core/model';
+import { barLength, type ChordSymbol, type Mode, type Note, type Score } from '../core/model';
 import { chordName, fifthsForTonic, keyName, mod12, romanNumeral, tonicFromFifths, isDiatonicTriad } from '../core/theory';
 import { estimateKey } from './key';
 import { inferChords } from './chords';
@@ -47,8 +47,36 @@ export function analyzeScore(score: Score): Analysis {
   let chords: ChordSymbol[];
   const harmonyFindings: string[] = [];
   if (score.chords.length) {
-    chords = score.chords;
+    chords = score.chords.filter((c) => c.dur > 1e-6);
     harmonyFindings.push(`Using ${chords.length} chord symbols notated in the file.`);
+    // Chord symbols that cover only part of the music (common when a page was
+    // read by OMR, or when symbols start after an intro) leave the remaining
+    // measures without harmony. Fill those gaps with inferred chords, marked
+    // as inferred, instead of treating every note there as a non-chord tone.
+    const firstNote = Math.min(...all.filter((n) => n.midi !== null && !n.drum).map((n) => n.start), Infinity);
+    const gaps: [number, number][] = [];
+    let cur = Number.isFinite(firstNote) ? Math.min(firstNote, chords[0]?.start ?? 0) : 0;
+    for (const c of chords) { if (c.start > cur + 1e-3) gaps.push([cur, c.start]); cur = Math.max(cur, c.start + c.dur); }
+    if (cur < score.length - 1e-3) gaps.push([cur, score.length]);
+    const beatLen = 4 / score.beatType;
+    const realGaps = gaps.filter(([a, b]) => b - a >= beatLen - 1e-6 && all.some((n) => n.midi !== null && !n.drum && n.start < b - 1e-6 && n.start + n.dur > a + 1e-6));
+    if (realGaps.length) {
+      const inferred = inferChords(score, tonic, mode);
+      const fill: ChordSymbol[] = [];
+      for (const [a, b] of realGaps) {
+        for (const c of inferred) {
+          const s0 = Math.max(a, c.start);
+          const e0 = Math.min(b, c.start + c.dur);
+          if (e0 - s0 > 1e-6) fill.push({ ...c, start: s0, dur: e0 - s0 });
+        }
+      }
+      if (fill.length) {
+        chords = [...chords, ...fill].sort((x, y) => x.start - y.start);
+        const bars = realGaps.reduce((n, [a, b]) => n + (b - a), 0) / barLength(score.beats, score.beatType);
+        harmonyFindings.push(`Measures without chord symbols (about ${Math.round(bars)}) were harmonized from the notes (${fill.length} inferred chords).`);
+      }
+    }
+    if (score.importWarnings.some((w) => w.startsWith('This score was read automatically'))) uncertainties.push('Chord symbols in this score were read by optical recognition; compare them with the printed page.');
   } else {
     chords = inferChords(score, tonic, mode);
     const low = chords.filter((c) => (c.confidence ?? 1) < 0.45);
@@ -91,7 +119,7 @@ export function analyzeScore(score: Score): Analysis {
   const steps = pitches.slice(1).filter((p, i) => Math.abs(p - pitches[i]) <= 2).length;
   const melText = [
     `Range ${nm(range[0])}–${nm(range[1])} (${range[1] - range[0]} semitones) – ${range[1] - range[0] <= 12 ? 'singable by a congregation' : range[1] - range[0] <= 15 ? 'wide for a congregation; fine for trained singers' : 'very wide; best for soloist or instrument'}.`,
-    `${Math.round((steps / Math.max(1, pitches.length - 1)) * 100)}% stepwise motion${steps / Math.max(1, pitches.length - 1) > 0.6 ? ' (smooth, conjunct melody)' : ' (many leaps)'}.`,
+    `${Math.round((steps / Math.max(1, pitches.length - 1)) * 100)}% stepwise motion (${steps / Math.max(1, pitches.length - 1) > 0.6 ? 'smooth, conjunct melody' : 'many leaps'}).`,
   ];
   if (score.measures[0]?.implicit) melText.push('Begins with an anacrusis (pickup).');
 

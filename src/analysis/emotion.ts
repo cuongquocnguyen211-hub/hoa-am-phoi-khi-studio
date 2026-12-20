@@ -69,20 +69,21 @@ export function analyzeEmotion(score: Score, melody: Note[], phrases: Phrase[], 
     const minorShare = minorChords / chordTime;
     const domTension = ch.filter((c) => ['7', 'dim', 'dim7', 'm7b5', 'aug', '9'].includes(c.quality) || mod12(c.root - tonic) === 7).reduce((s, c) => s + c.dur, 0) / chordTime;
     const chromatic = mel.filter((n) => !scale.includes(mod12(n.midi as number))).length / Math.max(1, mel.length);
-    const nct = mel.filter((n) => !isChordTone(n.midi as number, ch.find((c) => c.start <= n.start + 1e-6 && c.start + c.dur > n.start + 1e-6))).length / Math.max(1, mel.length);
+    const nct = !ch.length ? 0 : mel.filter((n) => !isChordTone(n.midi as number, ch.find((c) => c.start <= n.start + 1e-6 && c.start + c.dur > n.start + 1e-6))).length / Math.max(1, mel.length);
     const borrowed = ch.filter((c) => c.source !== 'notated' ? false : true).length;
     const dynHere = dyns.filter((d) => d.start <= p.end).pop();
     const loud = dynHere ? DYN_LEVEL[dynHere.mark] : 0.5;
 
     // ---------- observations (measurable) ----------
     obs.push(`Melody range ${noteSpan(lo, hi)} (${hi - lo} semitones), average pitch ${mean > globalMean + 1.5 ? 'higher than' : mean < globalMean - 1.5 ? 'lower than' : 'close to'} the song's average.`);
-    obs.push(`Rhythmic activity: ${density.toFixed(2)} melody notes per beat at ♩=${tempo}${density < 0.8 ? ' (sustained, unhurried)' : density > 1.5 ? ' (busy, energetic)' : ' (moderate)'}.`);
+    obs.push(`Rhythmic activity: ${density.toFixed(2)} melody notes per beat at ♩=${tempo} (${density < 0.8 ? 'sustained, unhurried' : density > 1.5 ? 'busy, energetic' : 'moderate'}).`);
     if (contour > 2) obs.push(`Overall contour rises ${contour} semitones from start to end of the phrase.`);
     else if (contour < -2) obs.push(`Overall contour descends ${-contour} semitones.`);
     else obs.push('Contour returns close to where it began (arch or level shape).');
     if (leapsUp) obs.push(`${leapsUp} ascending leap(s) of a 4th or more.`);
     if (hi === globalMax) obs.push(`Contains the highest melody note of the song (${noteSpan(hi, hi)}).`);
-    obs.push(`Harmony: ${ch.length} chord(s); ${Math.round(minorShare * 100)}% minor-quality, ${Math.round(domTension * 100)}% dominant/diminished (tension) time.`);
+    if (!ch.length) obs.push('Harmony: no chords could be determined for this phrase, so non-chord tones were not counted.');
+    else obs.push(`Harmony: ${ch.length} chord(s); ${Math.round(minorShare * 100)}% minor-quality, ${Math.round(domTension * 100)}% dominant/diminished (tension) time.`);
     if (chromatic > 0) obs.push(`${Math.round(chromatic * 100)}% of melody notes are chromatic (outside the key).`);
     if (nct > 0.3) obs.push(`${Math.round(nct * 100)}% of melody notes are non-chord tones (suspensions/passing/appoggiaturas create expressive friction).`);
     if (p.cadence) obs.push(`Cadence: ${p.cadence.description}`);
@@ -120,7 +121,7 @@ export function analyzeEmotion(score: Score, melody: Note[], phrases: Phrase[], 
     const intensity = Math.round(100 * clamp(0.5 * arousal + 0.25 * tension + 0.25 * (hi - globalMin) / Math.max(1, globalMax - globalMin), 0, 1));
     if (hi === globalMax && !climax) climax = { phraseIndex: p.index, measure: score.measures[p.measureFrom + Math.max(0, phraseMeasureOf(score, mel[peakIdx]?.start ?? p.start) - p.measureFrom)]?.number ?? 0, pitch: hi };
     const top = ranked.slice(0, 2).map((r) => r.emotion);
-    const interp = `Possible reading: ${top[0]}${top[1] ? `, with a sense of ${top[1]}` : ''}. ` + reason(top[0], { valence, arousal, tension, contour, leapsUp, cadence: p.cadence?.type, isClimax: hi === globalMax });
+    const interp = [`Possible reading: ${top[0]}${top[1] ? `, with a sense of ${top[1]}` : ''}.`, reason(top[0], { valence, arousal, tension, contour, leapsUp, cadence: p.cadence?.type, isClimax: hi === globalMax })].filter(Boolean).join(' ');
     return { phraseIndex: p.index, start: p.start, end: p.end, label: p.label, valence: r2(valence), arousal: r2(arousal), tension: r2(tension), intensity, emotions: ranked.slice(0, 4), observations: obs, interpretation: interp };
   });
 

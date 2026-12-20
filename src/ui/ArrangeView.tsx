@@ -36,7 +36,7 @@ export function ArrangeView({ analysis, arrangements, activeId, onGenerate, onSe
             </button>
           ))}
         </div>
-        <p className="muted small"><strong>{t('Harmony:')}</strong> {st.harmony} <strong>{t('Texture:')}</strong> {st.texture}</p>
+        <p className="muted small"><strong>{t('Harmony:')}</strong> {t(st.harmony)} <strong>{t('Texture:')}</strong> {t(st.texture)}</p>
       </Card>
       <Card title={t('2 · Instruments')} actions={<button className="btn ghost small" onClick={() => setPicked(null)}>{t('Reset to recommended')}</button>}>
         <ul className="inst-list">
@@ -46,20 +46,20 @@ export function ArrangeView({ analysis, arrangements, activeId, onGenerate, onSe
               <li key={i}>
                 <div className="inst-main">
                   <select value={c.instrumentId} onChange={(e) => update(i, { instrumentId: e.target.value })} aria-label={t('Instrument')}>
-                    {INSTRUMENT_LIST.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    {INSTRUMENT_LIST.map((x) => <option key={x.id} value={x.id}>{t(x.name)}</option>)}
                   </select>
                   <select value={c.skill} onChange={(e) => update(i, { skill: e.target.value as SkillLevel })} aria-label={t('Skill level')}>
                     {SKILL_LEVELS.map((s) => <option key={s} value={s}>{t(s)}</option>)}
                   </select>
                   <button className="btn ghost small" onClick={() => remove(i)} aria-label={t('Remove')}>✕</button>
                 </div>
-                <div className="muted small">{rec ? <><Badge>{t(rec.role)}</Badge> {rec.why} · {t('range {r}', { r: rec.register })}</> : INSTRUMENTS[c.instrumentId].description}</div>
+                <div className="muted small">{rec ? <><Badge>{t(rec.role)}</Badge> {t(rec.why)} · {t('range {r}', { r: rec.register })}</> : t(INSTRUMENTS[c.instrumentId].description)}</div>
               </li>
             );
           })}
         </ul>
         <div className="row">
-          <select value={addId} onChange={(e) => setAddId(e.target.value)}>{INSTRUMENT_LIST.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          <select value={addId} onChange={(e) => setAddId(e.target.value)}>{INSTRUMENT_LIST.map((x) => <option key={x.id} value={x.id}>{t(x.name)}</option>)}</select>
           <button className="btn" onClick={add}>{t('+ Add instrument')}</button>
         </div>
       </Card>
@@ -70,7 +70,7 @@ export function ArrangeView({ analysis, arrangements, activeId, onGenerate, onSe
           <label className="check"><input type="checkbox" checked={ending} onChange={(e) => setEnding(e.target.checked)} /> {t('Ending tag')}</label>
         </div>
         <p className="muted small">{t('Each verse gets its own intensity so the arrangement builds (e.g. worship: soft verse 1 → band verse 2 → breakdown and full final lift).')}</p>
-        <button className="btn primary big" disabled={busy || !chosen.length} onClick={() => onGenerate({ style, instruments: chosen, passes, intro, ending }, `${t(st.name)} (${t('{n} part(s)', { n: chosen.length })})`)}>
+        <button className="btn primary big" disabled={busy || !chosen.length} onClick={() => onGenerate({ style, instruments: chosen, passes, intro, ending }, `${st.name} (${chosen.length} part(s))`)}>
           {busy ? t('Arranging…') : t('Generate arrangement & parts')}
         </button>
       </Card>
@@ -78,7 +78,7 @@ export function ArrangeView({ analysis, arrangements, activeId, onGenerate, onSe
         {arrangements.length === 0 ? <p className="muted">{t('None yet.')}</p> : (
           <ul className="arr-list">{arrangements.map((a) => (
             <li key={a.id} className={a.id === activeId ? 'on' : ''}>
-              <button className="linklike" onClick={() => onSelect(a.id)}><strong>{a.name}</strong></button>
+              <button className="linklike" onClick={() => onSelect(a.id)}><strong>{t(a.name)}</strong></button>
               <span className="muted small"> {new Date(a.updatedAt).toLocaleString()}</span>
               <button className="btn ghost small" onClick={() => onDelete(a.id)} aria-label={t('Delete arrangement')}>{t('Delete')}</button>
             </li>

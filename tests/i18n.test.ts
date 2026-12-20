@@ -1,0 +1,71 @@
+import { describe, it, expect, afterAll } from 'vitest';
+import { demoScore } from '../src/core/demo';
+import { analyzeScore } from '../src/analysis/analyze';
+import { arrange } from '../src/arrange/arranger';
+import { STYLES, type StyleId } from '../src/arrange/styles';
+import { qualityCheck } from '../src/arrange/qc';
+import { buildTimeline } from '../src/arrange/instructions';
+import { recommendInstruments } from '../src/arrange/recommend';
+import { INSTRUMENT_LIST } from '../src/arrange/instruments';
+import { parseMusicXML } from '../src/core/musicxml-parse';
+import { setLang, t } from '../src/ui/i18n';
+
+// A string is "translated" if the Vietnamese differs from the English, unless
+// it carries no words at all (numbers, note names, chord symbols, Italian terms).
+const wordy = (s: string) => /[a-z]{3,}/i.test(s.replace(/\b(Andante|Adagio|Moderato|Allegretto|Allegro|Largo|Larghetto|Vivace|Presto|Krumhansl|Kessler|SATB|Piano|Organ|Trombone|shaker|guitar|bass|solo|Amen|BPM)\b/g, ''));
+
+function collect(): string[] {
+  const out: string[] = [];
+  const omrXml = `<?xml version="1.0"?><score-partwise version="3.1"><identification><miscellaneous><miscellaneous-field name="omr-review">overfull|3|Voice|5/4</miscellaneous-field></miscellaneous></identification><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1">${
+    Array.from({ length: 12 }, (_, i) => `<measure number="${i + 1}">${i === 0 ? '<attributes><divisions>1</divisions><key><fifths>1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' : ''}${
+      i === 4 ? '<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>' : ''}${
+      ['G', 'A', 'B', 'D'].map((st, k) => `<note><pitch><step>${(i + k) % 3 ? st : 'G'}</step><octave>4</octave></pitch><duration>1</duration></note>`).join('')}</measure>`).join('')}</part></score-partwise>`;
+  for (const src of [demoScore(), parseMusicXML(omrXml)]) {
+    const a = analyzeScore(src);
+    out.push(a.key.name, ...a.key.alternatives, ...a.key.evidence, a.meter.description, ...a.melody.text, ...a.uncertainties, ...a.harmonyFindings);
+    a.harmony.forEach((h) => h.note && out.push(h.note));
+    a.phrases.forEach((p) => p.cadence && out.push(p.cadence.description));
+    out.push(a.emotion.overall.summary, a.emotion.composerIntent, a.emotion.method);
+    a.emotion.phrases.forEach((p) => out.push(p.interpretation, ...p.observations));
+    src.sections.forEach((s) => out.push(s.label));
+    for (const style of Object.keys(STYLES) as StyleId[]) {
+      const res = arrange(src, a, { style, instruments: STYLES[style].defaultInstruments.map((id) => ({ instrumentId: id, skill: 'intermediate' })), passes: 3, intro: true, ending: true });
+      out.push(...res.notes);
+      res.score.sections.forEach((s) => out.push(s.label));
+      res.score.parts.forEach((p) => { out.push(p.name, ...Object.values(p.roleBySection ?? {}), ...p.texts.map((x) => x.text)); });
+      qualityCheck(res.score).forEach((q) => out.push(q.category, q.message, ...(q.suggestion ? [q.suggestion] : [])));
+      buildTimeline(res.score).forEach((r) => r.cells.forEach((c) => out.push(c.role, ...c.events)));
+      recommendInstruments(a, style).forEach((r) => out.push(r.role, r.why));
+    }
+  }
+  for (const s of Object.values(STYLES)) out.push(s.name, s.summary, s.harmony, s.texture);
+  for (const i of INSTRUMENT_LIST) out.push(i.name, i.description, i.technique, i.family);
+  return [...new Set(out)];
+}
+
+describe('Vietnamese covers generated text', () => {
+  afterAll(() => setLang('en'));
+  it('translates every generated sentence', () => {
+    const all = collect();
+    setLang('vi');
+    const missing = all.filter((s) => wordy(s) && t(s) === s);
+    expect(missing).toEqual([]);
+  });
+  it('fills gaps when notated chords cover only part of the piece', () => {
+    setLang('en');
+    const xml = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1">${
+      Array.from({ length: 8 }, (_, i) => `<measure number="${i + 1}">${i === 0 ? '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' : ''}${
+        i === 4 ? '<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>' : ''}<note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration></note><note><pitch><step>E</step><octave>5</octave></pitch><duration>2</duration></note></measure>`).join('')}</part></score-partwise>`;
+    const a = analyzeScore(parseMusicXML(xml));
+    expect(a.chords[0].start).toBe(0);
+    expect(a.emotion.phrases[0].observations.some((o) => /Harmony: 0 chord/.test(o))).toBe(false);
+    expect(a.harmonyFindings.some((h) => /were harmonized from the notes/.test(h))).toBe(true);
+  });
+  it('switches back to English', () => {
+    setLang('vi');
+    expect(t('Perfect authentic cadence (V–I, tonic in the melody): strong closure.')).toMatch(/Kết chính cách/);
+    expect(t('G major')).toBe('Sol trưởng');
+    setLang('en');
+    expect(t('G major')).toBe('G major');
+  });
+});

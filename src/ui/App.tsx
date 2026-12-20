@@ -134,9 +134,9 @@ export function App() {
     setPos(null);
     pausedAt.current = 0;
     if (realistic) {
-      setFontStatus(t('Loading realistic instrument sounds…'));
-      player.loadFonts((d, tot) => setFontStatus(`${t('Loading realistic instrument sounds…')} ${d}/${tot}`)).then(() => setFontStatus(player.fonts.some(Boolean) ? t('Realistic sampled instruments loaded (General MIDI soundfonts).') : t('Offline: using the built-in synthesizer.')));
-    } else setFontStatus(t('Built-in synthesizer.'));
+      setFontStatus('Loading realistic instrument sounds…');
+      player.loadFonts((d, tot) => setFontStatus(`Loading realistic instrument sounds… ${d}/${tot}`)).then(() => setFontStatus(player.fonts.some(Boolean) ? 'Realistic sampled instruments loaded (General MIDI soundfonts).' : 'Offline: using the built-in synthesizer.'));
+    } else setFontStatus('Built-in synthesizer.');
     player.onPosition = (q) => setPos(q);
     player.onEnd = () => { setPlaying(false); setPos(null); pausedAt.current = 0; };
   }, [playScore, realistic]);
@@ -174,7 +174,7 @@ export function App() {
       p.source = { score, fileId: f.id, fileName: f.name };
       if (p.title === 'New project' && score.title && score.title !== 'Untitled') p.title = score.title;
       return true;
-    } catch (e) { setSourceError(`Could not read ${f.name}: ${(e as Error).message}`); return false; }
+    } catch (e) { setSourceError(t('Could not read {f}: {e}', { f: f.name, e: (e as Error).message })); return false; }
   };
 
   const onUpload = async (files: (File | Blob)[], names?: string[]) => {
@@ -219,7 +219,7 @@ export function App() {
   const measureNow = playScore && pos !== null ? playScore.measures.filter((m) => m.start <= pos + 1e-6).pop()?.number : undefined;
   const transport = playScore && (
     <div className="transport">
-      <button className="btn icon play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+      <button className="btn icon play" onClick={togglePlay} aria-label={playing ? t('Pause') : t('Play')}>{playing ? '❚❚' : '▶'}</button>
       <button className="btn icon" onClick={stop} aria-label={t('Stop')}>■</button>
       {arrScore && source && <select value={playTarget} onChange={(e) => { stop(); setPlayTarget(e.target.value as 'arr' | 'src'); }} aria-label={t('What to play')}>
         <option value="arr">{t('Arrangement')}</option><option value="src">{t('Original')}</option>
@@ -246,15 +246,15 @@ export function App() {
             <ul className="proj-list">{projects.map((p) => (
               <li key={p.id}>
                 <button className="proj" onClick={() => openProject(p.id)}>
-                  <strong>{p.title}</strong>
+                  <strong>{t(p.title)}</strong>
                   <span className="muted small">{p.source ? `${t('{n} part(s)', { n: p.source.score.parts.length })} · ${t('{n} bars', { n: p.source.score.measures.length })}` : t('no score yet')} · {t('{n} arrangement(s)', { n: p.arrangements.length })} · {new Date(p.updatedAt).toLocaleDateString()}</span>
                 </button>
-                <button className="btn ghost small" onClick={async () => { if (confirm(t('Delete "{t}"?', { t: p.title }))) { await deleteProject(p.id); refreshList(); } }} aria-label={`Delete ${p.title}`}>{t('Delete')}</button>
+                <button className="btn ghost small" onClick={async () => { if (confirm(t('Delete "{t}"?', { t: p.title }))) { await deleteProject(p.id); refreshList(); } }} aria-label={t('Delete "{t}"?', { t: p.title })}>{t('Delete')}</button>
               </li>
             ))}</ul>
           )}
         </main>
-        {toast && <div className="toast">{toast}</div>}
+        {toast && <div className="toast">{t(toast)}</div>}
       </div>
     );
   }
@@ -302,7 +302,7 @@ export function App() {
           ))}</nav>
           <div className="side-projects">
             <h4>{t('Projects')}</h4>
-            {projects.slice(0, 12).map((p) => <button key={p.id} className={p.id === project.id ? 'on' : ''} onClick={() => openProject(p.id)}>{p.title}</button>)}
+            {projects.slice(0, 12).map((p) => <button key={p.id} className={p.id === project.id ? 'on' : ''} onClick={() => openProject(p.id)}>{t(p.title)}</button>)}
           </div>
           <div className="side-foot">{syncBadge}</div>
         </aside>
@@ -310,8 +310,8 @@ export function App() {
       <main className="main">
         <header className="topbar">
           {mobile && <button className="btn ghost icon" onClick={() => { stop(); setProject(null); refreshList(); }} aria-label={t('All projects')}>‹</button>}
-          <h2 className="title">{isSettingsOnly ? t('Settings') : title}</h2>
-          {active && !mobile && <span className="muted small">{active.name}</span>}
+          <h2 className="title">{isSettingsOnly ? t('Settings') : t(title)}</h2>
+          {active && !mobile && <span className="muted small">{t(active.name)}</span>}
           <div className="spacer" />
           {langBtn}
           {mobile ? syncBadge : transport}
@@ -332,7 +332,7 @@ export function App() {
           </div>
         </div>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast">{t(toast)}</div>}
     </div>
   );
 }

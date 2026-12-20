@@ -10,7 +10,7 @@
 
 import { t } from '../ui/i18n';
 
-export type OmrIssueKind = 'overfull' | 'underfull' | 'range' | 'empty-part' | 'merge' | 'lyrics' | 'engine';
+export type OmrIssueKind = 'overfull' | 'underfull' | 'range' | 'empty-part' | 'merge' | 'lyrics' | 'engine' | 'engine-measure';
 
 export interface OmrIssue {
   kind: OmrIssueKind;
@@ -153,7 +153,7 @@ export function reviewOmrMusicXML(xml: string, extra: OmrIssue[] = [], fileTitle
   for (const is of unique) {
     const f = doc.createElement('miscellaneous-field');
     f.setAttribute('name', FIELD);
-    f.textContent = [is.kind, is.measure ?? '', is.part ?? '', is.detail ?? ''].join('|');
+    f.textContent = [is.kind, is.measure ?? '', is.part ?? '', is.detail ?? ''].map((x) => String(x).replace(/\|/g, '/')).join('|');
     misc.appendChild(f);
   }
   return { xml: new XMLSerializer().serializeToString(doc), issues: unique };
@@ -184,13 +184,14 @@ export function describeOmrIssues(issues: OmrIssue[]): string[] {
   const bars = (kind: OmrIssueKind) => {
     const byPart = new Map<string, number[]>();
     for (const i of issues) if (i.kind === kind && i.measure) byPart.set(i.part ?? '', [...(byPart.get(i.part ?? '') ?? []), i.measure]);
-    return [...byPart].map(([p, ms]) => `${p ? p + ': ' : ''}${[...new Set(ms)].sort((a, b) => a - b).join(', ')}`);
+    return [...byPart].map(([p, ms]) => `${[...new Set(ms)].sort((a, b) => a - b).join(', ')}${p ? ` (${p})` : ''}`);
   };
   for (const s of bars('overfull')) out.push(t('Check measures {m}: the notes add up to more beats than the time signature (a duration, dot or rest was probably misread).', { m: s }));
   for (const s of bars('underfull')) out.push(t('Check measures {m}: the notes add up to fewer beats than the time signature (a note, dot or rest may be missing).', { m: s }));
   for (const s of bars('range')) out.push(t('Check measures {m}: a note is far outside the usual range (a ledger line or clef may have been misread).', { m: s }));
   for (const i of issues) if (i.kind === 'empty-part') out.push(t('No notes were recognized in part "{p}".', { p: i.part ?? '' }));
   for (const i of issues) if (i.kind === 'merge') out.push(t('Section {n} of the recognized score has a different number of staves and was left out; check the end of the piece.', { n: i.detail ?? '' }));
+  for (const i of issues) if (i.kind === 'engine-measure') out.push(t('Page {p}: the reader had trouble with measure {m} of that page; check it.', { p: i.detail ?? '?', m: i.part ?? '?' }));
   for (const i of issues) if (i.kind === 'engine' && i.detail) out.push(t('Recognition note: {d}', { d: i.detail }));
   if (issues.some((i) => i.kind === 'lyrics')) out.push(t('Lyrics were read by text recognition; Vietnamese accents and syllable splits may be wrong.'));
   return out;

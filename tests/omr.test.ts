@@ -25,7 +25,7 @@ describe('OMR review', () => {
     const s = parseMusicXML(r.xml);
     expect(s.parts[0].notes.length).toBe(4 + 3 + 2 + 1 + 4);
     expect(s.importWarnings[0]).toMatch(/OMR/);
-    expect(s.importWarnings.some((w) => /measures Voice: 2/.test(w))).toBe(true);
+    expect(s.importWarnings.some((w) => /measures 2 \(Voice\)/.test(w))).toBe(true);
     expect(s.importWarnings.some((w) => /Lyrics/.test(w))).toBe(true);
   });
   it('restores the accented title from the file name', () => {

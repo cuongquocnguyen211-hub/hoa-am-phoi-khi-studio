@@ -60,10 +60,18 @@ export async function recognizeSheet(file: Blob, name: string, signal?: AbortSig
   }
   const j = (await r.json()) as { movements: { name: string; musicxml: string }[]; log: string[]; seconds: number; engine: string };
   const merged = mergeMovements(j.movements.map((m) => m.musicxml));
-  const engineNotes: OmrIssue[] = (j.log || [])
-    .filter((l) => /measure|staff|system|sheet|page/i.test(l))
-    .slice(0, 5)
-    .map((l) => ({ kind: 'engine', detail: l.slice(0, 160) }));
+  // Audiveris reports problems per page ("Error visiting Measure{#5P2} in {Page#1.1}").
+  // Its numbers count measures within the page, so they are shown as such, not mapped to bars.
+  const engineNotes: OmrIssue[] = [];
+  for (const l of j.log || []) {
+    const m = /Measure\{#(\d+)[^}]*\}\s+in\s+\{Page#(\d+)/.exec(l);
+    if (m) engineNotes.push({ kind: 'engine-measure', part: m[1], detail: m[2] });
+  }
+  if (!engineNotes.length) {
+    for (const l of (j.log || []).filter((x) => /measure|staff|system|sheet|page/i.test(x)).slice(0, 5)) {
+      engineNotes.push({ kind: 'engine', detail: l.replace(/^(WARN|ERROR)\s+\S+\s+\d*\s*\|\s*/, '').slice(0, 160) });
+    }
+  }
   const reviewed = reviewOmrMusicXML(merged.xml, [...merged.issues, ...engineNotes], name.replace(/\.[^.]+$/, ''));
   return { musicxml: reviewed.xml, issues: reviewed.issues, flagged: flaggedMeasureCount(reviewed.issues), seconds: j.seconds, engine: j.engine };
 }

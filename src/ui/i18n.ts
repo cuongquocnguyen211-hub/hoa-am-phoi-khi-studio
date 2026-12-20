@@ -161,5 +161,6 @@ const VI: Record<string, string> = {
   'No notes were recognized in part "{p}".': 'Không nhận ra nốt nào trong bè "{p}".',
   'Section {n} of the recognized score has a different number of staves and was left out; check the end of the piece.': 'Phần {n} của bản nhạc có số khuông khác và đã bị bỏ ra; xin kiểm tra đoạn cuối bài.',
   'Recognition note: {d}': 'Ghi chú khi đọc: {d}',
+  'Page {p}: the reader had trouble with measure {m} of that page; check it.': 'Trang {p}: chương trình gặp khó khi đọc ô nhịp thứ {m} của trang đó; xin kiểm tra lại.',
   'Lyrics were read by text recognition; Vietnamese accents and syllable splits may be wrong.': 'Lời ca được đọc bằng nhận dạng chữ; dấu tiếng Việt và cách tách âm tiết có thể sai.',
 };

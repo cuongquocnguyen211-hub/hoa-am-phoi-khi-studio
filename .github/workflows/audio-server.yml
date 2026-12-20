@@ -39,7 +39,7 @@ jobs:
           from pathlib import Path
           import transcribe as tx
           st = {k: Path(f'/tmp/t/{k}.wav') for k in ('vocals', 'drums', 'bass', 'other')}
-          print(json.dumps(tx.transcribe(Path('/tmp/t/song.wav'), Path('/tmp/t/w'), given_stems=st)))
+          print(json.dumps(tx.transcribe(Path('/tmp/t/song.wav'), Path('/tmp/w'), given_stems=st)))
           " | tail -1 > audio-test/result-stems.json
           python3 server/audio/tests/check_result.py audio-test/result-stems.json audio-test/truth.json
       - name: Transcribe without separation (WAV)

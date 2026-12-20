@@ -37,11 +37,18 @@ fi
 say "Bật các dịch vụ cần thiết (1–2 phút)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
 
-# New projects build with the Compute default service account, which needs this role.
+# Builds run as the Compute Engine default service account. In new projects it
+# has no build permissions, so grant what `gcloud run deploy --source` needs.
 NUM="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
-gcloud projects add-iam-policy-binding "$PROJECT" \
-  --member="serviceAccount:${NUM}-compute@developer.gserviceaccount.com" \
-  --role="roles/run.builder" --condition=None --quiet >/dev/null || true
+SA="${NUM}-compute@developer.gserviceaccount.com"
+say "Cấp quyền dựng máy chủ cho $SA"
+for ROLE in roles/run.builder roles/cloudbuild.builds.builder roles/storage.objectViewer \
+            roles/logging.logWriter roles/artifactregistry.writer; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
+    --role="$ROLE" --condition=None --quiet >/dev/null
+done
+# New permissions take a little while to reach Cloud Build.
+sleep 60
 
 # 4. Build and deploy. One recognition at a time per instance; scale to zero when idle.
 say "Dựng và cài máy chủ (khoảng 5–10 phút)"

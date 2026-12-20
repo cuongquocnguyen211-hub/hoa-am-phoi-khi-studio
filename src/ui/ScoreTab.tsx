@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { Note, Score } from '../core/model';
+import { scoreToMusicXML } from '../core/musicxml-write';
+import { midiName } from '../core/theory';
+import { INSTRUMENTS } from '../arrange/instruments';
+import { ScoreView } from './ScoreView';
+import { Card, Empty } from './common';
+
+const DURS: [number, string][] = [[4, 'whole'], [3, 'dotted half'], [2, 'half'], [1.5, 'dotted quarter'], [1, 'quarter'], [0.75, 'dotted 8th'], [0.5, 'eighth'], [0.25, '16th']];
+
+export function ScoreTab({ score, positionQ, onChange, mobile, initialPart }: { score: Score | null; positionQ: number | null; onChange: (s: Score, what: string) => void; mobile: boolean; initialPart?: string }) {
+  const [view, setView] = useState<string>(initialPart ?? 'full');
+  const [concert, setConcert] = useState(false);
+  const [zoom, setZoom] = useState(mobile ? 0.6 : 0.85);
+  const [editOpen, setEditOpen] = useState(false);
+  const [printing, setPrinting] = useState<null | 'current' | 'all'>(null);
+  useEffect(() => { if (initialPart) setView(initialPart); }, [initialPart]);
+  const xml = useMemo(() => {
+    if (!score) return '';
+    return view === 'full' ? scoreToMusicXML(score, { concertPitch: concert }) : scoreToMusicXML(score, { partIds: [view] });
+  }, [score, view, concert]);
+  if (!score) return <Empty>Generate an arrangement (Arrange tab) to see the conductor score and individual parts.</Empty>;
+  const part = score.parts.find((p) => p.id === view);
+  return (
+    <div className="score-tab">
+      <div className="toolbar">
+        <select value={view} onChange={(e) => setView(e.target.value)} aria-label="Score or part">
+          <option value="full">Full conductor score</option>
+          {score.parts.map((p) => <option key={p.id} value={p.id}>Part: {p.name}</option>)}
+        </select>
+        {view === 'full' && <label className="check"><input type="checkbox" checked={concert} onChange={(e) => setConcert(e.target.checked)} /> Concert pitch</label>}
+        <label className="zoom">Zoom <input type="range" min={0.4} max={1.6} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /></label>
+        <button className="btn" onClick={() => setEditOpen((x) => !x)}>{editOpen ? 'Close editor' : 'Edit notes'}</button>
+        <button className="btn" onClick={() => setPrinting('current')}>Print / PDF</button>
+        <button className="btn" onClick={() => setPrinting('all')}>All parts PDF</button>
+      </div>
+      {part && <p className="muted small part-info">{INSTRUMENTS[part.instrumentId]?.name}{INSTRUMENTS[part.instrumentId]?.transpose ? ` · written ${INSTRUMENTS[part.instrumentId].transpose % 12 === 0 ? 'one octave above sounding pitch' : `transposed (+${INSTRUMENTS[part.instrumentId].transpose} semitones)`}` : ''} · {INSTRUMENTS[part.instrumentId]?.technique}</p>}
+      {editOpen && <NoteEditor score={score} partId={part?.id} onChange={onChange} />}
+      <ScoreView xml={xml} zoom={zoom} positionQ={positionQ} compact={mobile} />
+      {printing && <PrintScores score={score} mode={printing} current={view} concert={concert} onDone={() => setPrinting(null)} />}
+    </div>
+  );
+}
+
+function PrintScores({ score, mode, current, concert, onDone }: { score: Score; mode: 'current' | 'all'; current: string; concert: boolean; onDone: () => void }) {
+  const items = mode === 'all' ? ['full', ...score.parts.map((p) => p.id)] : [current];
+  const [ready, setReady] = useState(0);
+  useEffect(() => {
+    if (ready >= items.length) {
+      const t = setTimeout(() => { window.print(); onDone(); }, 300);
+      return () => clearTimeout(t);
+    }
+  }, [ready, items.length, onDone]);
+  return (
+    <div className="print-area">
+      <div className="print-overlay no-print">Preparing {items.length} page set(s) for printing… ({ready}/{items.length})</div>
+      {items.map((id) => (
+        <div key={id} className="print-page">
+          <ScoreView xml={id === 'full' ? scoreToMusicXML(score, { concertPitch: concert }) : scoreToMusicXML(score, { partIds: [id] })} zoom={0.75} onReady={() => setReady((r) => r + 1)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Measure-based note editor. Edits change the shared model, so the conductor score and the part update together. */
+function NoteEditor({ score, partId, onChange }: { score: Score; partId?: string; onChange: (s: Score, what: string) => void }) {
+  const [pid, setPid] = useState(partId ?? score.parts[0]?.id);
+  const [mi, setMi] = useState(0);
+  useEffect(() => { if (partId) setPid(partId); }, [partId]);
+  const p = score.parts.find((x) => x.id === pid) ?? score.parts[0];
+  const m = score.measures[mi];
+  if (!p || !m) return null;
+  const inst = INSTRUMENTS[p.instrumentId];
+  const inMeasure = p.notes.map((n, i) => ({ n, i })).filter(({ n }) => n.start >= m.start - 1e-6 && n.start < m.start + m.length - 1e-6);
+  const commit = (mut: (notes: Note[]) => void, what: string) => {
+    const s: Score = { ...score, parts: score.parts.map((x) => (x.id === p.id ? { ...x, notes: x.notes.map((n) => ({ ...n })) } : x)) };
+    const target = s.parts.find((x) => x.id === p.id)!;
+    mut(target.notes);
+    target.notes.sort((a, b) => a.start - b.start);
+    onChange(s, what);
+  };
+  const isDrum = inst?.family === 'drums' || inst?.family === 'percussion';
+  return (
+    <Card title="Note editor" className="editor">
+      <div className="row wrap">
+        <select value={p.id} onChange={(e) => setPid(e.target.value)} aria-label="Part">{score.parts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        <button className="btn small" onClick={() => setMi(Math.max(0, mi - 1))} aria-label="Previous measure">◀</button>
+        <label>Measure <input type="number" min={score.measures[0].number} max={score.measures[score.measures.length - 1].number} value={m.number}
+          onChange={(e) => { const k = score.measures.findIndex((x) => x.number === Number(e.target.value)); if (k >= 0) setMi(k); }} /></label>
+        <button className="btn small" onClick={() => setMi(Math.min(score.measures.length - 1, mi + 1))} aria-label="Next measure">▶</button>
+      </div>
+      {inMeasure.length === 0 && <p className="muted">Rest (no notes) in this measure.</p>}
+      <table className="tbl edit-tbl">
+        <thead><tr><th>Beat</th><th>{isDrum ? 'Sound' : 'Pitch (concert)'}</th><th>Duration</th><th></th></tr></thead>
+        <tbody>{inMeasure.map(({ n, i }) => (
+          <tr key={i}>
+            <td>{Math.round(((n.start - m.start) / (4 / score.beatType)) * 100) / 100 + 1}</td>
+            <td>{isDrum ? n.drum : <>
+              <button className="btn small" onClick={() => commit((ns) => { ns[i].midi = (ns[i].midi as number) - 1; }, 'pitch')} aria-label="Down a semitone">−</button>
+              <span className="pitch">{midiName(n.midi as number, score.keyFifths)}</span>
+              <button className="btn small" onClick={() => commit((ns) => { ns[i].midi = (ns[i].midi as number) + 1; }, 'pitch')} aria-label="Up a semitone">+</button>
+              <button className="btn small ghost" onClick={() => commit((ns) => { ns[i].midi = (ns[i].midi as number) - 12; }, 'octave')}>8vb</button>
+              <button className="btn small ghost" onClick={() => commit((ns) => { ns[i].midi = (ns[i].midi as number) + 12; }, 'octave')}>8va</button>
+              {inst && ((n.midi as number) < inst.full[0] || (n.midi as number) > inst.full[1]) && <span className="bad small"> out of range</span>}
+            </>}</td>
+            <td><select value={n.dur} onChange={(e) => commit((ns) => { ns[i].dur = Number(e.target.value); }, 'duration')}>
+              {DURS.some(([d]) => Math.abs(d - n.dur) < 1e-6) ? null : <option value={n.dur}>{n.dur} q</option>}
+              {DURS.map(([d, l]) => <option key={d} value={d}>{l}</option>)}
+            </select></td>
+            <td><button className="btn small ghost" onClick={() => commit((ns) => { ns.splice(i, 1); }, 'delete')} aria-label="Delete note">Delete</button></td>
+          </tr>
+        ))}</tbody>
+      </table>
+      {!isDrum && <button className="btn small" onClick={() => commit((ns) => {
+        const last = inMeasure[inMeasure.length - 1]?.n;
+        const start = last ? Math.min(m.start + m.length - 0.5, last.start + last.dur) : m.start;
+        ns.push({ start, dur: Math.min(1, m.start + m.length - start), midi: last?.midi ?? Math.round((inst.comfortable[0] + inst.comfortable[1]) / 2), staff: 1 });
+      }, 'add')}>+ Add note</button>}
+      <p className="muted small">Changes update the conductor score and this part together, and are saved and synced.</p>
+    </Card>
+  );
+}

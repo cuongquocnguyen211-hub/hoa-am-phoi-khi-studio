@@ -1,0 +1,101 @@
+// Central data model. All note data is stored in CONCERT pitch, with time in
+// quarter-note units measured from the start of the piece (pickup included).
+// MusicXML is the interchange/editing format; this model is what every module
+// (analysis, arranger, notation writer, MIDI, playback) shares, so an edit made
+// in a part view and in the conductor score both change the same notes.
+
+export type Mode = 'major' | 'minor';
+
+export interface Note {
+  start: number;            // quarter notes from piece start
+  dur: number;              // quarter notes
+  midi: number | null;      // null = rest (rests are optional; gaps are rests)
+  staff?: number;           // 1-based staff for multi-staff instruments (piano, organ)
+  voice?: number;
+  lyric?: string;
+  lyricSyllabic?: 'single' | 'begin' | 'middle' | 'end';
+  artic?: Articulation[];
+  velocity?: number;        // 1..127
+  drum?: DrumSound;         // set for unpitched percussion
+  tieNext?: boolean;        // user tie request (writer also ties across barlines)
+}
+
+export type Articulation = 'staccato' | 'accent' | 'tenuto' | 'marcato' | 'fermata' | 'breath';
+export type DrumSound = 'kick' | 'snare' | 'rim' | 'hihat' | 'openhat' | 'ride' | 'crash' | 'tomHi' | 'tomMid' | 'tomLow' | 'shaker' | 'tambourine';
+
+export interface Dynamic { start: number; mark: 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff'; staff?: number }
+export interface Hairpin { start: number; end: number; type: 'crescendo' | 'diminuendo' }
+export interface TextMark { start: number; text: string }
+
+export interface Part {
+  id: string;
+  instrumentId: string;     // key into INSTRUMENTS
+  name: string;
+  notes: Note[];
+  dynamics: Dynamic[];
+  hairpins: Hairpin[];
+  texts: TextMark[];        // technique / expression text ("arco", "fill", "solo")
+  roleBySection?: Record<string, string>; // section id -> role label (timeline)
+}
+
+export interface ChordSymbol {
+  start: number;
+  dur: number;
+  root: number;             // pitch class 0..11
+  quality: ChordQuality;
+  bass?: number;            // pitch class for slash chords
+  source: 'notated' | 'inferred' | 'arranger';
+  confidence?: number;      // 0..1 for inferred chords
+}
+
+export type ChordQuality =
+  | 'maj' | 'min' | 'dim' | 'aug' | 'sus4' | 'sus2'
+  | '7' | 'maj7' | 'min7' | 'm7b5' | 'dim7' | 'add9' | 'min9' | '9' | 'maj9' | '6' | 'min6' | '7sus4';
+
+export interface Measure { number: number; start: number; length: number; implicit?: boolean }
+
+export interface Section {
+  id: string;
+  label: string;            // "Intro", "Verse 1", "A", "A'", "B"...
+  start: number;
+  end: number;
+  measureFrom: number;      // index into measures
+  measureTo: number;        // inclusive index
+  intensity?: number;       // 1..5 arrangement intensity plan
+  rehearsal?: string;       // rehearsal letter
+}
+
+export interface Score {
+  title: string;
+  composer?: string;
+  keyFifths: number;
+  mode: Mode;
+  beats: number;            // time signature numerator
+  beatType: number;         // time signature denominator
+  tempo: number;            // quarter-note BPM
+  measures: Measure[];
+  chords: ChordSymbol[];
+  parts: Part[];
+  sections: Section[];
+  /** quarter length of the whole piece */
+  length: number;
+  /** notes / issues produced while importing (never silently dropped) */
+  importWarnings: string[];
+}
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function measureAt(score: Score, t: number): number {
+  const ms = score.measures;
+  for (let i = ms.length - 1; i >= 0; i--) if (t >= ms[i].start - 1e-6) return i;
+  return 0;
+}
+
+export function cloneScore(s: Score): Score {
+  return JSON.parse(JSON.stringify(s));
+}
+
+/** quarter-length of one measure of the meter */
+export function barLength(beats: number, beatType: number) {
+  return (beats * 4) / beatType;
+}

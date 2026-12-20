@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import type { Score } from '../core/model';
+import { scoreToMusicXML } from '../core/musicxml-write';
+import { audioBufferToMp3, audioBufferToWav, download, exportPackage, renderAudio, safeName, scoreToMidi } from '../export/exporters';
+import { chordChart, chordPro, performanceInstructions } from '../arrange/instructions';
+import type { StyleId } from '../arrange/styles';
+import { INSTRUMENTS } from '../arrange/instruments';
+import type { MixState } from '../playback/player';
+import { Card, Empty } from './common';
+
+export function MixerView({ score, mix, onMix, realistic, setRealistic, fontStatus }: { score: Score | null; mix: MixState[]; onMix: (i: number, m: Partial<MixState>) => void; realistic: boolean; setRealistic: (v: boolean) => void; fontStatus: string }) {
+  if (!score) return <Empty>Generate an arrangement to use the mixer.</Empty>;
+  return (
+    <Card title="Mixer" actions={<label className="check"><input type="checkbox" checked={realistic} onChange={(e) => setRealistic(e.target.checked)} /> Realistic sounds</label>}>
+      <p className="muted small">{fontStatus}</p>
+      <ul className="mixer">{score.parts.map((p, i) => {
+        const m = mix[i] ?? { volume: 0.8, mute: false, solo: false };
+        return (
+          <li key={p.id}>
+            <span className="mx-name">{p.name}<span className="muted small"> {INSTRUMENTS[p.instrumentId]?.family}</span></span>
+            <button className={`btn small ${m.solo ? 'on-solo' : ''}`} onClick={() => onMix(i, { solo: !m.solo })} aria-pressed={m.solo}>S</button>
+            <button className={`btn small ${m.mute ? 'on-mute' : ''}`} onClick={() => onMix(i, { mute: !m.mute })} aria-pressed={m.mute}>M</button>
+            <input type="range" min={0} max={1} step={0.01} value={m.volume} onChange={(e) => onMix(i, { volume: Number(e.target.value) })} aria-label={`${p.name} volume`} />
+          </li>
+        );
+      })}</ul>
+      <p className="muted small">Solo several parts to hear combinations (e.g. piano + bass + drums). Mute/solo/volume also apply to WAV/MP3 export.</p>
+    </Card>
+  );
+}
+
+export function ExportView({ score, styleId, notes, mix }: { score: Score | null; styleId?: StyleId; notes: string[]; mix: MixState[] }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!score) return <Empty>Generate an arrangement to export it.</Empty>;
+  const base = safeName(score.title);
+  const run = async (label: string, fn: () => Promise<void> | void) => {
+    setBusy(label);
+    try { await fn(); } catch (e) { alert(`${label} failed: ${(e as Error).message}`); } finally { setBusy(null); }
+  };
+  const instr = performanceInstructions(score, styleId ?? 'faithful', notes);
+  return (
+    <div className="grid">
+      <Card title="Notation (editable)">
+        <div className="btn-col">
+          <button className="btn" onClick={() => download(scoreToMusicXML(score), `${base}_FullScore.musicxml`, 'application/vnd.recordare.musicxml+xml')}>Full score – MusicXML</button>
+          <button className="btn" onClick={() => download(scoreToMusicXML(score, { concertPitch: true }), `${base}_ConcertPitch.musicxml`, 'application/vnd.recordare.musicxml+xml')}>Full score in concert pitch – MusicXML</button>
+          <button className="btn primary" disabled={!!busy} onClick={() => run('ZIP', async () => download(await exportPackage(score, { 'chord_chart.txt': chordChart(score), 'song.chordpro': chordPro(score), 'performance_instructions.md': instr }), `${base}_package.zip`))}>Everything (all parts + MIDI + charts) – ZIP</button>
+        </div>
+        <h4>Individual parts</h4>
+        <ul className="part-dl">{score.parts.map((p) => (
+          <li key={p.id}><span>{p.name}</span>
+            <button className="btn small" onClick={() => download(scoreToMusicXML(score, { partIds: [p.id] }), `${base}_${safeName(p.name)}.musicxml`)}>MusicXML</button>
+            <button className="btn small" onClick={() => download(new Blob([scoreToMidi(score, [p.id]) as BlobPart], { type: 'audio/midi' }), `${base}_${safeName(p.name)}.mid`)}>MIDI</button>
+          </li>
+        ))}</ul>
+        <p className="muted small">PDF: use "Print / PDF" or "All parts PDF" in the Score tab (choose "Save as PDF"; on iPhone use Share → Print → pinch to save as PDF). MusicXML opens in MuseScore, Finale, Sibelius, Dorico.</p>
+      </Card>
+      <Card title="Audio & MIDI">
+        <div className="btn-col">
+          <button className="btn" onClick={() => download(new Blob([scoreToMidi(score) as BlobPart], { type: 'audio/midi' }), `${base}.mid`)}>Full arrangement – MIDI</button>
+          <button className="btn" disabled={!!busy} onClick={() => run('WAV', async () => download(audioBufferToWav(await renderAudio(score, mix)), `${base}.wav`))}>{busy === 'WAV' ? 'Rendering… (can take up to a minute)' : 'WAV (current mix)'}</button>
+          <button className="btn" disabled={!!busy} onClick={() => run('MP3', async () => download(await audioBufferToMp3(await renderAudio(score, mix)), `${base}.mp3`))}>{busy === 'MP3' ? 'Rendering & encoding… (up to a few minutes)' : 'MP3 (current mix)'}</button>
+        </div>
+        <p className="muted small">Audio files are rendered with the built-in synthesizer so they work offline. For studio-quality audio import the MIDI/MusicXML into a DAW or MuseScore (realistic server rendering with FluidSynth is part of Phase 3).</p>
+      </Card>
+      <Card title="Charts & instructions">
+        <div className="btn-col">
+          <button className="btn" onClick={() => download(chordChart(score), `${base}_chord_chart.txt`, 'text/plain')}>Chord chart (.txt)</button>
+          <button className="btn" onClick={() => download(chordPro(score), `${base}.chordpro`, 'text/plain')}>Lyrics + chords (ChordPro)</button>
+          <button className="btn" onClick={() => download(instr, `${base}_performance_instructions.md`, 'text/markdown')}>Performance instructions (.md)</button>
+        </div>
+        <pre className="chart">{chordChart(score)}</pre>
+      </Card>
+      <Card title="Performance instructions"><pre className="chart">{instr}</pre></Card>
+    </div>
+  );
+}

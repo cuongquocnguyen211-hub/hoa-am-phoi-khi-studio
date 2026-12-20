@@ -1,0 +1,247 @@
+import JSZip from 'jszip';
+import { barLength, uid, type ChordSymbol, type Dynamic, type Measure, type Mode, type Note, type Part, type Score } from './model';
+import { MUSICXML_KIND, mod12, stepAlterOctaveToMidi } from './theory';
+import { INSTRUMENT_LIST } from '../arrange/instruments';
+
+const STEP_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** Accepts .musicxml/.xml text or a compressed .mxl archive. */
+export async function loadMusicXMLFile(data: ArrayBuffer | string): Promise<Score> {
+  if (typeof data === 'string') return parseMusicXML(data);
+  const bytes = new Uint8Array(data);
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const zip = await JSZip.loadAsync(data);
+    let rootPath: string | undefined;
+    const container = zip.file('META-INF/container.xml');
+    if (container) {
+      const c = await container.async('string');
+      rootPath = /full-path="([^"]+)"/.exec(c)?.[1];
+    }
+    if (!rootPath) rootPath = Object.keys(zip.files).find((f) => /\.(musicxml|xml)$/i.test(f) && !f.startsWith('META-INF'));
+    if (!rootPath) throw new Error('No MusicXML score found inside the .mxl archive.');
+    return parseMusicXML(await zip.file(rootPath)!.async('string'));
+  }
+  return parseMusicXML(new TextDecoder().decode(bytes));
+}
+
+function txt(el: Element | null | undefined, sel: string): string | undefined {
+  const e = el?.querySelector(sel);
+  return e?.textContent?.trim() ?? undefined;
+}
+const num = (s: string | undefined, d = 0) => (s === undefined || s === '' || isNaN(Number(s)) ? d : Number(s));
+
+export function guessInstrumentId(name: string): string {
+  const n = name.toLowerCase();
+  const table: [RegExp, string][] = [
+    [/piano|pno/, 'piano'], [/organ/, 'organ'], [/electric guitar|e\.? ?gtr/, 'electricGuitar'], [/guitar|gtr/, 'acousticGuitar'],
+    [/contrabass|double bass/, 'contrabass'], [/bass guitar|electric bass|^bass$/, 'bass'], [/drum|kit/, 'drums'], [/perc/, 'percussion'],
+    [/violin ii|violin 2|vln\.? ?2/, 'violin2'], [/violin|vln/, 'violin'], [/viola|vla/, 'viola'], [/cello|vc/, 'cello'], [/string/, 'strings'],
+    [/flute|fl\./, 'flute'], [/oboe/, 'oboe'], [/clarinet|cl\./, 'clarinet'], [/sax/, 'altoSax'], [/trumpet|tpt/, 'trumpet'], [/horn|hn\./, 'horn'],
+    [/trombone|tbn/, 'trombone'], [/synth|pad/, 'synthPad'], [/soprano|^s\.?$/, 'soprano'], [/alto|^a\.?$/, 'alto'], [/tenor|^t\.?$/, 'tenor'],
+    [/bass voice|baritone|^b\.?$/, 'baritoneBass'], [/voice|vocal|melody|lead|singer/, 'leadVocal'],
+  ];
+  for (const [re, id] of table) if (re.test(n)) return id;
+  return INSTRUMENT_LIST[0].id === 'piano' ? 'leadVocal' : 'leadVocal';
+}
+
+export function parseMusicXML(xml: string): Score {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('The file is not valid XML.');
+  const root = doc.documentElement;
+  if (root.tagName === 'score-timewise') throw new Error('Timewise MusicXML is not supported yet; please export as partwise (the default in MuseScore, Finale, Sibelius, Dorico).');
+  if (root.tagName !== 'score-partwise') throw new Error('Not a MusicXML score (missing <score-partwise>).');
+
+  const warnings: string[] = [];
+  const title = txt(root, 'work > work-title') || txt(root, 'movement-title') || txt(root, 'credit-words') || 'Untitled';
+  const composer = Array.from(root.querySelectorAll('identification > creator')).find((c) => c.getAttribute('type') === 'composer')?.textContent?.trim();
+
+  const partNames = new Map<string, string>();
+  root.querySelectorAll('part-list > score-part').forEach((sp) => partNames.set(sp.getAttribute('id') || '', txt(sp, 'part-name') || 'Part'));
+
+  let keyFifths = 0;
+  let mode: Mode = 'major';
+  let beats = 4;
+  let beatType = 4;
+  let tempo = 0;
+  let keySet = false;
+  let timeSet = false;
+  const measures: Measure[] = [];
+  const chords: ChordSymbol[] = [];
+  const parts: Part[] = [];
+  let timeChanged = false;
+  let keyChanged = false;
+  let hasRepeats = false;
+  let tupletCount = 0;
+
+  const partEls = Array.from(root.querySelectorAll(':scope > part'));
+  partEls.forEach((partEl, pIndex) => {
+    const name = partNames.get(partEl.getAttribute('id') || '') || `Part ${pIndex + 1}`;
+    const notes: Note[] = [];
+    const dynamics: Dynamic[] = [];
+    let divisions = 1;
+    let transposeChromatic = 0;
+    let t = 0; // quarter offset at measure start
+    let curBeats = beats;
+    let curBeatType = beatType;
+    const openTies = new Map<string, Note>();
+    let isPercussion = false;
+
+    Array.from(partEl.querySelectorAll(':scope > measure')).forEach((mEl, mIndex) => {
+      let cursor = 0; // within measure, quarters
+      let maxCursor = 0;
+      let lastStart = 0;
+      for (const el of Array.from(mEl.children)) {
+        switch (el.tagName) {
+          case 'attributes': {
+            divisions = num(txt(el, 'divisions'), divisions);
+            const fifths = txt(el, 'key > fifths');
+            if (fifths !== undefined) {
+              const f = num(fifths);
+              const md = (txt(el, 'key > mode') as Mode) || 'major';
+              if (pIndex === 0) {
+                if (keySet && (f !== keyFifths)) keyChanged = true;
+                if (!keySet) { keyFifths = f; mode = md === 'minor' ? 'minor' : 'major'; keySet = true; }
+              }
+            }
+            const b = txt(el, 'time > beats');
+            if (b !== undefined) {
+              curBeats = num(b.split('+')[0], 4);
+              curBeatType = num(txt(el, 'time > beat-type'), 4);
+              if (pIndex === 0) {
+                if (timeSet && (curBeats !== beats || curBeatType !== beatType)) timeChanged = true;
+                if (!timeSet) { beats = curBeats; beatType = curBeatType; timeSet = true; }
+              }
+            }
+            const tc = txt(el, 'transpose > chromatic');
+            if (tc !== undefined) transposeChromatic = num(tc) + 12 * num(txt(el, 'transpose > octave-change'));
+            if (txt(el, 'clef > sign') === 'percussion') isPercussion = true;
+            break;
+          }
+          case 'backup': cursor -= num(txt(el, 'duration')) / divisions; break;
+          case 'forward': cursor += num(txt(el, 'duration')) / divisions; maxCursor = Math.max(maxCursor, cursor); break;
+          case 'direction': {
+            const offset = num(txt(el, 'offset')) / divisions;
+            const sTempo = el.querySelector('sound')?.getAttribute('tempo');
+            const perMin = txt(el, 'metronome > per-minute');
+            if (!tempo && (sTempo || perMin)) {
+              let bpm = num(sTempo ?? undefined) || num(perMin);
+              const unit = txt(el, 'metronome > beat-unit');
+              if (!sTempo && unit === 'half') bpm *= 2;
+              if (!sTempo && unit === 'eighth') bpm /= 2;
+              if (!sTempo && el.querySelector('metronome > beat-unit-dot') && unit === 'quarter') bpm *= 1.5;
+              tempo = Math.round(bpm);
+            }
+            const dyn = el.querySelector('direction-type > dynamics > *');
+            if (dyn && ['pp', 'p', 'mp', 'mf', 'f', 'ff'].includes(dyn.tagName)) {
+              dynamics.push({ start: t + cursor + offset, mark: dyn.tagName as Dynamic['mark'] });
+            }
+            break;
+          }
+          case 'harmony': {
+            if (pIndex > 0 && chords.length && parts.length) {
+              // only take chord symbols from the first part that has them; later duplicates ignored
+              if (chords.some((c) => c.source === 'notated')) break;
+            }
+            const step = txt(el, 'root > root-step');
+            if (!step) break;
+            const alter = num(txt(el, 'root > root-alter'));
+            const kindText = txt(el, 'kind') || 'major';
+            const kindEl = el.querySelector('kind');
+            let quality = MUSICXML_KIND[kindText] || 'maj';
+            const kt = kindEl?.getAttribute('text') || '';
+            if (/sus2/.test(kt)) quality = 'sus2';
+            if (/add9|add2/.test(kt) || el.querySelector('degree > degree-value')?.textContent === '9') quality = quality === 'maj' ? 'add9' : quality;
+            const bassStep = txt(el, 'bass > bass-step');
+            const offset = num(txt(el, 'offset')) / divisions;
+            chords.push({
+              start: t + cursor + offset, dur: 0, root: mod12(STEP_PC[step] + alter), quality,
+              bass: bassStep ? mod12(STEP_PC[bassStep] + num(txt(el, 'bass > bass-alter'))) : undefined, source: 'notated',
+            });
+            break;
+          }
+          case 'barline':
+            if (el.querySelector('repeat') || el.querySelector('ending')) hasRepeats = true;
+            break;
+          case 'note': {
+            if (el.querySelector('grace') || el.querySelector('cue')) break;
+            const isChord = !!el.querySelector('chord');
+            const dur = num(txt(el, 'duration')) / divisions;
+            if (el.querySelector('time-modification')) tupletCount++;
+            const start = isChord ? lastStart : cursor;
+            const staff = num(txt(el, 'staff'), 1);
+            const voice = num(txt(el, 'voice'), 1);
+            let midi: number | null = null;
+            const pitch = el.querySelector('pitch');
+            if (pitch) {
+              midi = stepAlterOctaveToMidi(txt(pitch, 'step') || 'C', num(txt(pitch, 'alter')), num(txt(pitch, 'octave'), 4)) + transposeChromatic;
+            } else if (el.querySelector('unpitched')) {
+              const u = el.querySelector('unpitched')!;
+              midi = stepAlterOctaveToMidi(txt(u, 'display-step') || 'C', 0, num(txt(u, 'display-octave'), 5));
+              isPercussion = true;
+            }
+            const ties = Array.from(el.querySelectorAll(':scope > tie')).map((x) => x.getAttribute('type'));
+            const lyricEl = el.querySelector('lyric');
+            if (midi !== null) {
+              const key = `${midi}:${staff}:${voice}`;
+              const open = openTies.get(key);
+              if (open && ties.includes('stop') && Math.abs(open.start + open.dur - (t + start)) < 1e-3) {
+                open.dur += dur;
+                if (!ties.includes('start')) openTies.delete(key);
+              } else {
+                const n: Note = { start: t + start, dur, midi, staff, voice };
+                if (lyricEl) {
+                  n.lyric = txt(lyricEl, 'text');
+                  n.lyricSyllabic = (txt(lyricEl, 'syllabic') as Note['lyricSyllabic']) || 'single';
+                }
+                const artics = Array.from(el.querySelectorAll('articulations > *')).map((a) => a.tagName);
+                const out: NonNullable<Note['artic']> = [];
+                if (artics.includes('staccato')) out.push('staccato');
+                if (artics.includes('accent')) out.push('accent');
+                if (artics.includes('tenuto')) out.push('tenuto');
+                if (el.querySelector('fermata')) out.push('fermata');
+                if (artics.includes('breath-mark')) out.push('breath');
+                if (out.length) n.artic = out;
+                notes.push(n);
+                if (ties.includes('start')) openTies.set(key, n);
+              }
+            }
+            lastStart = start;
+            if (!isChord) cursor += dur;
+            maxCursor = Math.max(maxCursor, cursor);
+            break;
+          }
+        }
+      }
+      if (pIndex === 0) {
+        const nominal = barLength(curBeats, curBeatType);
+        const implicit = mEl.getAttribute('implicit') === 'yes';
+        const length = implicit || (mIndex === 0 && maxCursor > 0 && maxCursor < nominal - 1e-6) ? maxCursor : Math.max(nominal, maxCursor);
+        const numberAttr = mEl.getAttribute('number') || String(mIndex + 1);
+        measures.push({ number: Number(numberAttr.replace(/\D/g, '')) || mIndex + 1, start: t, length, implicit: implicit || length < nominal - 1e-6 });
+        t += length;
+      } else {
+        const m = measures[mIndex];
+        t = m ? m.start + m.length : t + maxCursor;
+      }
+    });
+
+    const instrumentId = isPercussion ? 'drums' : guessInstrumentId(name);
+    parts.push({ id: uid(), instrumentId, name, notes: notes.sort((a, b) => a.start - b.start || (b.midi ?? 0) - (a.midi ?? 0)), dynamics, hairpins: [], texts: [] });
+  });
+
+  // finalize chord durations
+  chords.sort((a, b) => a.start - b.start);
+  const length = measures.length ? measures[measures.length - 1].start + measures[measures.length - 1].length : 0;
+  chords.forEach((c, i) => (c.dur = (chords[i + 1]?.start ?? length) - c.start));
+
+  if (!keySet) warnings.push('No key signature found; assumed C major (the analysis will estimate the key from the notes).');
+  if (!timeSet) warnings.push('No time signature found; assumed 4/4.');
+  if (!tempo) { tempo = 80; warnings.push('No tempo marking found; assumed ♩ = 80. Set the real tempo in Project settings.'); }
+  if (timeChanged) warnings.push('The score changes time signature; this version analyses and arranges using the first time signature only.');
+  if (keyChanged) warnings.push('The score changes key signature; the analysis reports the main key and marks chromatic areas, but modulations are not yet fully tracked.');
+  if (hasRepeats) warnings.push('Repeat signs/endings were found but are not expanded; the music is read straight through once.');
+  if (tupletCount) warnings.push(`${tupletCount} tuplet notes found; they are kept for playback but may be quantized in generated notation.`);
+  if (!parts.some((p) => p.notes.length)) warnings.push('No notes were found in the score.');
+
+  return { title, composer, keyFifths, mode, beats, beatType, tempo, measures, chords, parts, sections: [], length, importWarnings: warnings };
+}

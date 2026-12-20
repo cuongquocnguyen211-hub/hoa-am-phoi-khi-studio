@@ -1,7 +1,8 @@
 """Writes a synthetic test song with a known answer (used by CI and local tests).
 
 8 bars of 4/4 at 96 BPM in C major, chords C | Am | F | G | C | F | G7 | C,
-a sung-like melody (harmonic tone with slight vibrato), a bass on chord roots,
+a melody line (harmonic tone with slight vibrato; Demucs usually files it under
+"other", not "vocals", so CI exercises the instrumental fallback), a bass on chord roots,
 sustained chord pads and a kick/snare pattern. Writes song.wav and truth.json.
 """
 

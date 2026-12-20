@@ -158,6 +158,24 @@ def basic_pitch(path: Path, fmin: float | None = None, fmax: float | None = None
     return notes, np.asarray(out["note"], dtype=np.float32), 22050.0 / 256.0
 
 
+def drop_overtones(notes: list[NoteEv]) -> list[NoteEv]:
+    """Removes notes that are most likely the octave / twelfth overtone of a stronger lower note."""
+    keep = []
+    for n in notes:
+        dur = n.end - n.start
+        ghost = False
+        for m in notes:
+            if m is n or (n.pitch - m.pitch) not in (12, 19, 24):
+                continue
+            overlap = min(n.end, m.end) - max(n.start, m.start)
+            if overlap > 0.5 * dur and abs(n.start - m.start) < 0.08 and m.amp >= 0.8 * n.amp:
+                ghost = True
+                break
+        if not ghost:
+            keep.append(n)
+    return keep
+
+
 def one_line(notes: list[NoteEv], prefer: str) -> list[NoteEv]:
     """Reduces polyphonic notes to one line.
 
@@ -169,6 +187,7 @@ def one_line(notes: list[NoteEv], prefer: str) -> list[NoteEv]:
     """
     if not notes:
         return []
+    notes = drop_overtones(notes)
     key = {"loud": lambda n: n.amp * min(1.0, (n.end - n.start) / 0.25),
            "high": lambda n: n.pitch + n.amp,
            "low": lambda n: -n.pitch + n.amp}[prefer]
@@ -181,6 +200,9 @@ def one_line(notes: list[NoteEv], prefer: str) -> list[NoteEv]:
             groups.append([n])
     line: list[NoteEv] = []
     for g in groups:
+        if prefer == "high":  # the top line among the clearly audible notes, not a faint harmonic
+            loud = max(n.amp for n in g)
+            g = [n for n in g if n.amp >= 0.6 * loud]
         best = max(g, key=key)
         if line and best.start < line[-1].end - 1e-3:
             prev = line[-1]

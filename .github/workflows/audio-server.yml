@@ -31,6 +31,17 @@ jobs:
           echo "HTTP $code"; head -c 400 audio-test/result.json; echo
           python3 server/audio/tests/check_result.py audio-test/result.json audio-test/truth.json
           python3 -c "import json,sys; r=json.load(open('audio-test/result.json')); sys.exit(0 if r['separated'] else 'Demucs did not run')"
+      - name: Transcribe from clean stems (melody path for a sung voice)
+        run: |
+          docker cp audio-test audio:/tmp/t
+          docker exec audio python -c "
+          import json, logging; logging.disable(logging.WARNING)
+          from pathlib import Path
+          import transcribe as tx
+          st = {k: Path(f'/tmp/t/{k}.wav') for k in ('vocals', 'drums', 'bass', 'other')}
+          print(json.dumps(tx.transcribe(Path('/tmp/t/song.wav'), Path('/tmp/t/w'), given_stems=st)))
+          " | tail -1 > audio-test/result-stems.json
+          python3 server/audio/tests/check_result.py audio-test/result-stems.json audio-test/truth.json
       - name: Transcribe without separation (WAV)
         run: |
           curl -sf -o audio-test/result-mix.json -F "file=@audio-test/song.wav" -F separate=0 http://localhost:8080/transcribe

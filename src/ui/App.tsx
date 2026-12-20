@@ -277,6 +277,17 @@ export function App() {
             setTab('analysis');
           }
         }}
+        onAudioResult={async (from, r) => {
+          const p = { ...project, files: [...project.files] };
+          const blob = new Blob([r.musicxml], { type: 'application/vnd.recordare.musicxml+xml' });
+          const meta = await addFile(p, blob, `${from.name.replace(/\.[^.]+$/, '')} (${t('from audio')}).musicxml`);
+          const ok = await setSourceFromFile(p, meta, blob);
+          await persist(p);
+          if (ok) {
+            flash(r.flagged ? t('Notes transcribed. {n} measure(s) are marked for checking by ear (see Analysis).', { n: r.flagged }) : t('Notes transcribed. Please listen and compare with the recording.'));
+            setTab('analysis');
+          }
+        }}
         onDeleteFile={(f) => persist({ ...project, files: project.files.filter((x) => x.id !== f.id), source: project.source?.fileId === f.id ? undefined : project.source })} />;
       case 'analysis': return <AnalysisView analysis={analysis} score={source} />;
       case 'emotion': return <EmotionView analysis={analysis} />;

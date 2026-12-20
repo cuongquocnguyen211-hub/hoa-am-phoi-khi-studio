@@ -260,6 +260,55 @@ const VI: Record<string, string> = {
   'Recognition note: {d}': 'Ghi chú khi đọc: {d}',
   'Page {p}: the reader had trouble with measure {m} of that page; check it.': 'Trang {p}: chương trình gặp khó khi đọc ô nhịp thứ {m} của trang đó; xin kiểm tra lại.',
   'Lyrics were read by text recognition; Vietnamese accents and syllable splits may be wrong.': 'Lời ca được đọc bằng nhận dạng chữ; dấu tiếng Việt và cách tách âm tiết có thể sai.',
+  // transcription from recordings (audio → notes)
+  'Transcribe to notes': 'Ký âm thành nốt nhạc', 'Transcribing… {t}': 'Đang ký âm… {t}', 'Quick tempo & key': 'Đo nhanh nhịp độ và giọng',
+  'Transcription failed: {e}': 'Ký âm không thành công: {e}', 'from audio': 'ký âm từ bản thu',
+  'Recordings (MP3, WAV, M4A): press "Transcribe to notes" next to the file. The app separates voice and instruments, writes down melody, bass and chords, and marks the measures to check by ear.':
+    'Bản thu âm (MP3, WAV, M4A): bấm "Ký âm thành nốt nhạc" bên cạnh file. Ứng dụng tách giọng hát khỏi nhạc cụ, ghi lại giai điệu, bè trầm và hợp âm, rồi đánh dấu những ô nhịp cần nghe lại để kiểm tra.',
+  'Separating voice and instruments, then writing down the notes. A 4-minute song takes about 3–6 minutes; longer if the server was asleep. Keep this page open.':
+    'Đang tách giọng hát và nhạc cụ, rồi ghi thành nốt nhạc. Một bài dài 4 phút cần khoảng 3–6 phút; lâu hơn nếu máy chủ đang ngủ. Xin để nguyên trang này.',
+  'Transcribing recordings needs the free audio transcription server. Set it up once in Settings.':
+    'Để ký âm từ bản thu, cần máy chủ ký âm miễn phí. Chỉ cần cài một lần trong Cài đặt.',
+  'Could not reach the audio transcription server. If it has not been used for a while it may be waking up: wait a minute and try again.':
+    'Không kết nối được máy chủ ký âm. Nếu lâu rồi chưa dùng, máy chủ có thể đang khởi động: xin đợi một phút rồi thử lại.',
+  'Notes transcribed. {n} measure(s) are marked for checking by ear (see Analysis).': 'Đã ký âm xong. Có {n} ô nhịp được đánh dấu cần nghe lại để kiểm tra (xem mục Phân tích).',
+  'Notes transcribed. Please listen and compare with the recording.': 'Đã ký âm xong. Xin nghe lại và so với bản thu.',
+  'Transcription from recordings (MP3)': 'Ký âm từ bản thu (MP3)',
+  'Writing down notes from a recording uses Demucs (separates voice, bass, drums and other instruments) and Basic Pitch (turns sound into notes), free open-source programs that need more power than a phone has. They run on your own server (Google Cloud Run). Your recordings are only processed there and are deleted right after.':
+    'Việc ký âm từ bản thu dùng Demucs (tách giọng hát, bè trầm, trống và các nhạc cụ khác) và Basic Pitch (chuyển âm thanh thành nốt nhạc), là các chương trình mã nguồn mở miễn phí nhưng cần cấu hình mạnh hơn điện thoại. Chúng chạy trên máy chủ riêng của bạn (Google Cloud Run). Bản thu chỉ được xử lý ở đó và bị xóa ngay sau đó.',
+  'Connected: {e}. You can now press "Transcribe to notes" next to a recording.': 'Đã kết nối: {e}. Bây giờ có thể bấm "Ký âm thành nốt nhạc" bên cạnh bản thu.',
+  'Tips for good results: a clear recording where the melody is sung or played distinctly; one song per file, up to 10 minutes. Live recordings with much echo or several singers on the melody give less exact results.':
+    'Mẹo để ký âm chính xác: dùng bản thu rõ ràng, giai điệu được hát hoặc chơi rõ nét; mỗi file một bài, tối đa 10 phút. Bản thu trực tiếp có nhiều tiếng vang hoặc nhiều người cùng hát giai điệu sẽ cho kết quả kém chính xác hơn.',
+  'This address is not the audio transcription server.': 'Địa chỉ này không phải máy chủ ký âm.',
+  'The recording is shorter than 2 seconds.': 'Bản thu ngắn hơn 2 giây.',
+  'The recording is longer than {n} minutes; trim it and try again.': 'Bản thu dài hơn {n} phút; xin cắt ngắn rồi thử lại.',
+  'Could not decode the audio file: {e}': 'Không giải mã được file âm thanh: {e}',
+  'Unsupported file type {x}; send MP3, WAV, M4A, AAC, OGG or FLAC.': 'Không hỗ trợ loại file {x}; xin dùng MP3, WAV, M4A, AAC, OGG hoặc FLAC.',
+  'File is larger than {n} MB.': 'File lớn hơn {n} MB.',
+  'Melody (from recording)': 'Giai điệu (ký âm từ bản thu)', 'Bass line (from recording)': 'Bè trầm (ký âm từ bản thu)',
+  'This score was transcribed automatically from a recording. Listen and compare before relying on it; rhythms are rounded to the nearest 16th note and lyrics are not transcribed.':
+    'Bản nhạc này được ký âm tự động từ bản thu. Xin nghe và so lại trước khi sử dụng; tiết tấu được làm tròn đến nốt móc kép gần nhất và lời ca chưa được ghi lại.',
+  'The melody was taken from the separated singing voice; the bass line from the separated bass; chords from the accompaniment.':
+    'Giai điệu được lấy từ giọng hát đã tách riêng; bè trầm từ đàn bass đã tách riêng; hợp âm từ phần đệm.',
+  'No singing voice was found, so the melody is the top line of the instruments; check that it is the tune and not an accompaniment figure.':
+    'Không tìm thấy giọng hát, nên giai điệu là bè cao nhất của nhạc cụ; xin kiểm tra đó là giai điệu chính chứ không phải hình đệm.',
+  'The recording was not separated into voice and instruments, so melody and bass were read from the full mix and are less reliable.':
+    'Bản thu chưa được tách giọng hát và nhạc cụ, nên giai điệu và bè trầm được đọc từ toàn bộ âm thanh hòa chung, độ tin cậy thấp hơn.',
+  'Separating voice and instruments failed on the server; the full mix was used instead.': 'Máy chủ tách giọng hát và nhạc cụ không thành công; đã dùng toàn bộ âm thanh hòa chung thay thế.',
+  'No melody notes were found in the recording.': 'Không tìm thấy nốt giai điệu nào trong bản thu.',
+  'No steady beat was found (free rhythm or very short recording); bar lines are placed on an even grid and need checking.':
+    'Không tìm thấy phách đều (tiết tấu tự do hoặc bản thu quá ngắn); vạch nhịp được đặt theo lưới đều và cần kiểm tra lại.',
+  'The time signature and the position of the first downbeat are uncertain ({c}% confidence); check whether the piece is in 3 or 4 and where bar 1 starts.':
+    'Số chỉ nhịp và vị trí phách mạnh đầu tiên chưa chắc chắn (độ tin cậy {c}%); xin kiểm tra bài thuộc nhịp 3 hay nhịp 4 và ô nhịp 1 bắt đầu ở đâu.',
+  'The key detected from the recording is uncertain ({c}% confidence).': 'Giọng xác định từ bản thu chưa chắc chắn (độ tin cậy {c}%).',
+  'Check the melody in measures {m}: some notes were faint or doubtful in the recording.': 'Kiểm tra giai điệu ở ô nhịp {m}: một số nốt nghe mờ hoặc chưa chắc chắn trong bản thu.',
+  'Check the chords in measures {m}: the harmony heard there matches no chord clearly.': 'Kiểm tra hợp âm ở ô nhịp {m}: hòa âm nghe được ở đó không khớp rõ với hợp âm nào.',
+  'Check the rhythm in measures {m}: the beat slows, speeds up or holds there (rubato or fermata).': 'Kiểm tra tiết tấu ở ô nhịp {m}: phách chậm lại, nhanh lên hoặc ngân giữ ở đó (rubato hoặc dấu lưu).',
+  '{n} note(s) were moved to the nearest 16th note.': '{n} nốt đã được dời về vị trí nốt móc kép gần nhất.',
+  '{n} very short fragment(s) (shorter than a 16th note, usually slides or vibrato) were left out.': 'Đã bỏ {n} đoạn âm rất ngắn (ngắn hơn nốt móc kép, thường là luyến trượt hoặc rung giọng).',
+  'Using {n} chords detected in the recording.': 'Dùng {n} hợp âm nhận ra từ bản thu.',
+  'Chords were detected from the recording; {n} of them are doubtful (marked "?"). Check them by ear.': 'Hợp âm được nhận ra từ bản thu; {n} hợp âm chưa chắc chắn (đánh dấu "?"). Xin nghe lại để kiểm tra.',
+  'Chords were detected from the recording; check them by ear.': 'Hợp âm được nhận ra từ bản thu; xin nghe lại để kiểm tra.',
 };
 
 // generated-text vocabulary (analysis, arranger, QC); later keys refine earlier ones

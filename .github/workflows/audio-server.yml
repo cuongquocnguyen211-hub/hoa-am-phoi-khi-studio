@@ -1,0 +1,56 @@
+name: Audio server (Demucs + Basic Pitch)
+on:
+  push:
+    paths: ['server/audio/**', '.github/workflows/audio-server.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t hapk-audio server/audio
+      - name: Start server
+        run: |
+          docker run -d --name audio -p 8080:8080 hapk-audio
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/health && break; sleep 3; done
+          echo; curl -sf http://localhost:8080/health
+      - name: Make test song (known melody, chords, tempo)
+        run: |
+          pip install -q numpy soundfile
+          python3 server/audio/tests/make_test_audio.py audio-test
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffmpeg -loglevel error -y -i audio-test/song.wav -b:a 160k audio-test/song.mp3
+      - name: Transcribe with separation (MP3)
+        run: |
+          code=$(curl -s -o audio-test/result.json -w '%{http_code}' -H 'Origin: https://cuongquocnguyen211-hub.github.io' \
+            -F "file=@audio-test/song.mp3" -F separate=1 http://localhost:8080/transcribe)
+          echo "HTTP $code"; head -c 400 audio-test/result.json; echo
+          python3 server/audio/tests/check_result.py audio-test/result.json audio-test/truth.json
+          python3 -c "import json,sys; r=json.load(open('audio-test/result.json')); sys.exit(0 if r['separated'] else 'Demucs did not run')"
+      - name: Transcribe from clean stems (melody path for a sung voice)
+        run: |
+          docker cp audio-test audio:/tmp/t
+          docker exec audio python -c "
+          import json, logging; logging.disable(logging.WARNING)
+          from pathlib import Path
+          import transcribe as tx
+          st = {k: Path(f'/tmp/t/{k}.wav') for k in ('vocals', 'drums', 'bass', 'other')}
+          print(json.dumps(tx.transcribe(Path('/tmp/t/song.wav'), Path('/tmp/w'), given_stems=st)))
+          " | tail -1 > audio-test/result-stems.json
+          python3 server/audio/tests/check_result.py audio-test/result-stems.json audio-test/truth.json
+      - name: Transcribe without separation (WAV)
+        run: |
+          curl -sf -o audio-test/result-mix.json -F "file=@audio-test/song.wav" -F separate=0 http://localhost:8080/transcribe
+          python3 server/audio/tests/check_result.py audio-test/result-mix.json audio-test/truth.json || echo "(mix-only melody is expected to be weaker)"
+      - name: Server log
+        if: always()
+        run: docker logs audio 2>&1 | tail -60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audio-test-results
+          path: audio-test/*.json

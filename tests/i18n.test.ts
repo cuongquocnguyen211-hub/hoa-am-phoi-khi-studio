@@ -9,6 +9,10 @@ import { recommendInstruments } from '../src/arrange/recommend';
 import { INSTRUMENT_LIST } from '../src/arrange/instruments';
 import { parseMusicXML } from '../src/core/musicxml-parse';
 import { setLang, t } from '../src/ui/i18n';
+import { transcriptionToScore, type Transcription } from '../src/audio/to-score';
+import { embedAudioIssues, describeAudioIssues, type AudioIssue } from '../src/audio/review';
+import { scoreToMusicXML } from '../src/core/musicxml-write';
+import fixture from './fixtures/audio-transcription.json';
 
 // A string is "translated" if the Vietnamese differs from the English, unless
 // it carries no words at all (numbers, note names, chord symbols, Italian terms).
@@ -20,7 +24,16 @@ function collect(): string[] {
     Array.from({ length: 12 }, (_, i) => `<measure number="${i + 1}">${i === 0 ? '<attributes><divisions>1</divisions><key><fifths>1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' : ''}${
       i === 4 ? '<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>' : ''}${
       ['G', 'A', 'B', 'D'].map((st, k) => `<note><pitch><step>${(i + k) % 3 ? st : 'G'}</step><octave>4</octave></pitch><duration>1</duration></note>`).join('')}</measure>`).join('')}</part></score-partwise>`;
-  for (const src of [demoScore(), parseMusicXML(omrXml)]) {
+  const tx = fixture as unknown as Transcription;
+  const shaky: Transcription = { ...tx, meterConfidence: 0.2, key: { ...tx.key, conf: 0.3 }, chords: tx.chords.map((c) => ({ ...c, conf: 0.2 })), melody: tx.melody.map((n, i) => ({ ...n, conf: i % 3 ? n.conf : 0.2 })) };
+  const audioScores = [tx, shaky].map((x) => { const r = transcriptionToScore(x, 'Test'); return parseMusicXML(embedAudioIssues(scoreToMusicXML(r.score), r.issues)); });
+  const allKinds: AudioIssue[] = ['vocals', 'instrumental', 'mix'].map((d) => ({ kind: 'source' as const, detail: d }));
+  allKinds.push({ kind: 'separation-failed' }, { kind: 'no-melody' }, { kind: 'no-beat' }, { kind: 'meter', detail: '30' }, { kind: 'key', detail: '40' },
+    { kind: 'melody-low', measure: 2 }, { kind: 'chord-low', measure: 3 }, { kind: 'tempo', measure: 4 }, { kind: 'quantized', detail: '5' }, { kind: 'short', detail: '2' });
+  out.push(...describeAudioIssues(allKinds));
+  for (const src of [demoScore(), parseMusicXML(omrXml), ...audioScores]) {
+    out.push(...src.importWarnings);
+    src.parts.forEach((p) => out.push(p.name));
     const a = analyzeScore(src);
     out.push(a.key.name, ...a.key.alternatives, ...a.key.evidence, a.meter.description, ...a.melody.text, ...a.uncertainties, ...a.harmonyFindings);
     a.harmony.forEach((h) => h.note && out.push(h.note));

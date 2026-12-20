@@ -3,6 +3,7 @@ import { barLength, uid, type ChordSymbol, type Dynamic, type Measure, type Mode
 import { MUSICXML_KIND, mod12, stepAlterOctaveToMidi } from './theory';
 import { INSTRUMENT_LIST } from '../arrange/instruments';
 import { describeOmrIssues, readEmbeddedOmrIssues } from '../omr/review';
+import { describeAudioIssues, readEmbeddedAudioIssues } from '../audio/review';
 
 const STEP_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -53,7 +54,8 @@ export function parseMusicXML(xml: string): Score {
   if (root.tagName !== 'score-partwise') throw new Error('Not a MusicXML score (missing <score-partwise>).');
 
   // findings stored by the OMR reviewer come first: they matter most
-  const warnings: string[] = describeOmrIssues(readEmbeddedOmrIssues(root));
+  const audioIssues = readEmbeddedAudioIssues(root);
+  const warnings: string[] = [...describeOmrIssues(readEmbeddedOmrIssues(root)), ...describeAudioIssues(audioIssues)];
   const title = txt(root, 'work > work-title') || txt(root, 'movement-title') || txt(root, 'credit-words') || 'Untitled';
   const composer = Array.from(root.querySelectorAll('identification > creator')).find((c) => c.getAttribute('type') === 'composer')?.textContent?.trim();
 
@@ -69,6 +71,7 @@ export function parseMusicXML(xml: string): Score {
   let timeSet = false;
   const measures: Measure[] = [];
   const chords: ChordSymbol[] = [];
+  let chordPart = -1;
   const parts: Part[] = [];
   let timeChanged = false;
   let keyChanged = false;
@@ -140,10 +143,9 @@ export function parseMusicXML(xml: string): Score {
             break;
           }
           case 'harmony': {
-            if (pIndex > 0 && chords.length && parts.length) {
-              // only take chord symbols from the first part that has them; later duplicates ignored
-              if (chords.some((c) => c.source === 'notated')) break;
-            }
+            // only take chord symbols from the first part that has them; later duplicates are ignored
+            if (chordPart >= 0 && pIndex !== chordPart) break;
+            chordPart = pIndex;
             const step = txt(el, 'root > root-step');
             if (!step) break;
             const alter = num(txt(el, 'root > root-alter'));
@@ -245,5 +247,15 @@ export function parseMusicXML(xml: string): Score {
   if (tupletCount) warnings.push(`${tupletCount} tuplet notes found; they are kept for playback but may be quantized in generated notation.`);
   if (!parts.some((p) => p.notes.length)) warnings.push('No notes were found in the score.');
 
+  if (audioIssues.length) {
+    // chords transcribed from a recording are estimates, not the composer's symbols
+    const doubtful = new Set(audioIssues.filter((i) => i.kind === 'chord-low').map((i) => i.measure));
+    for (const c of chords) {
+      let num = measures[0]?.number ?? 1;
+      for (const m of measures) if (m.start <= c.start + 1e-6) num = m.number;
+      c.source = 'inferred';
+      c.confidence = doubtful.has(num) ? 0.35 : 0.75;
+    }
+  }
   return { title, composer, keyFifths, mode, beats, beatType, tempo, measures, chords, parts, sections: [], length, importWarnings: warnings };
 }

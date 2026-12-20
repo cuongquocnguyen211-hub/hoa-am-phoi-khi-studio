@@ -48,7 +48,12 @@ export function analyzeScore(score: Score): Analysis {
   const harmonyFindings: string[] = [];
   if (score.chords.length) {
     chords = score.chords.filter((c) => c.dur > 1e-6);
-    harmonyFindings.push(`Using ${chords.length} chord symbols notated in the file.`);
+    const fromAudio = score.importWarnings.some((w) => w.startsWith('This score was transcribed automatically from a recording'));
+    harmonyFindings.push(fromAudio ? `Using ${chords.length} chords detected in the recording.` : `Using ${chords.length} chord symbols notated in the file.`);
+    if (fromAudio) {
+      const low = chords.filter((c) => (c.confidence ?? 1) < 0.45).length;
+      uncertainties.push(low ? `Chords were detected from the recording; ${low} of them are doubtful (marked "?"). Check them by ear.` : 'Chords were detected from the recording; check them by ear.');
+    }
     // Chord symbols that cover only part of the music (common when a page was
     // read by OMR, or when symbols start after an intro) leave the remaining
     // measures without harmony. Fill those gaps with inferred chords, marked

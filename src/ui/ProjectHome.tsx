@@ -6,11 +6,12 @@ import { fetchRemoteFile } from '../storage/sync';
 import { analyzeAudio, type AudioAnalysis } from '../analysis/audio';
 import { Badge, Card, fmtTime } from './common';
 import { canRecognize, getOmrUrl, recognizeSheet, type OmrResult } from '../omr/client';
+import { getAudioUrl, transcribeAudio, type AudioTxResult } from '../audio/client';
 
-export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetTempo, onDeleteFile, onOmrResult, onOpenSettings, sourceError }: {
+export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetTempo, onDeleteFile, onOmrResult, onAudioResult, onOpenSettings, sourceError }: {
   project: Project; onUpload: (files: File[] | Blob[], names?: string[]) => void; onUseAsSource: (f: FileMeta) => void; onRename: (t: string) => void;
   onSetTempo: (bpm: number) => void; onDeleteFile: (f: FileMeta) => void; sourceError: string | null;
-  onOmrResult: (from: FileMeta, r: OmrResult) => void; onOpenSettings: () => void;
+  onOmrResult: (from: FileMeta, r: OmrResult) => void; onAudioResult: (from: FileMeta, r: AudioTxResult) => void; onOpenSettings: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -25,7 +26,7 @@ export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetT
           <label>{t('Tempo')} ♩= <input type="number" min={30} max={240} value={src.tempo} onChange={(e) => onSetTempo(Number(e.target.value))} style={{ width: 70 }} /></label>
         </div>}
         {sourceError && <div className="error">{t(sourceError)}</div>}
-        {src && src.importWarnings.length > 0 && <ul className="warn-list">{src.importWarnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+        {src && src.importWarnings.length > 0 && <ul className="warn-list">{src.importWarnings.map((w, i) => <li key={i}>{t(w)}</li>)}</ul>}
       </Card>
       <Card title={t('Upload music')}>
         <div className={`dropzone ${drag ? 'drag' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
@@ -36,19 +37,20 @@ export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetT
         <input ref={input} type="file" multiple hidden accept=".musicxml,.xml,.mxl,.mid,.midi,.mp3,.wav,.m4a,.aac,.ogg,.pdf,.png,.jpg,.jpeg,.heic,audio/*,image/*,application/pdf"
           onChange={(e) => { if (e.target.files) onUpload(Array.from(e.target.files)); e.target.value = ''; }} />
         <Recorder onDone={(b) => onUpload([b], [`Recording ${new Date().toLocaleString().replace(/[/:]/g, '-')}.${b.type.includes('mp4') ? 'm4a' : 'webm'}`])} />
+        <p className="muted small">{t('Recordings (MP3, WAV, M4A): press "Transcribe to notes" next to the file. The app separates voice and instruments, writes down melody, bass and chords, and marks the measures to check by ear.')}</p>
         <p className="muted small">{t('PDF and photos of printed sheet music: press "Read notes" next to the file. The app reads the notation (OMR) and marks the measures to check. MusicXML exported from MuseScore, Finale, Sibelius or Dorico is still the most exact source.')}</p>
       </Card>
       <Card title={t('Files ({n})', { n: project.files.length })}>
         {project.files.length === 0 ? <p className="muted">{t('No files yet.')}</p> : (
-          <ul className="files">{project.files.map((f) => <FileRow key={f.id} project={project} f={f} isSource={project.source?.fileId === f.id} onUse={() => onUseAsSource(f)} onDelete={() => onDeleteFile(f)} onOmr={(r) => onOmrResult(f, r)} onOpenSettings={onOpenSettings} />)}</ul>
+          <ul className="files">{project.files.map((f) => <FileRow key={f.id} project={project} f={f} isSource={project.source?.fileId === f.id} onUse={() => onUseAsSource(f)} onDelete={() => onDeleteFile(f)} onOmr={(r) => onOmrResult(f, r)} onAudio={(r) => onAudioResult(f, r)} onOpenSettings={onOpenSettings} />)}</ul>
         )}
       </Card>
     </div>
   );
 }
 
-function FileRow({ project, f, isSource, onUse, onDelete, onOmr, onOpenSettings }: {
-  project: Project; f: FileMeta; isSource: boolean; onUse: () => void; onDelete: () => void; onOmr: (r: OmrResult) => void; onOpenSettings: () => void;
+function FileRow({ project, f, isSource, onUse, onDelete, onOmr, onAudio, onOpenSettings }: {
+  project: Project; f: FileMeta; isSource: boolean; onUse: () => void; onDelete: () => void; onOmr: (r: OmrResult) => void; onAudio: (r: AudioTxResult) => void; onOpenSettings: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -91,6 +93,28 @@ function FileRow({ project, f, isSource, onUse, onDelete, onOmr, onOpenSettings 
       setErr(m === 'UNREACHABLE' ? t('Could not reach the sheet-music reading server. If it has not been used for a while it may be waking up: wait a minute and try again.') : t('Reading failed: {e}', { e: m }));
     } finally { setOmrBusy(false); }
   };
+  const [txBusy, setTxBusy] = useState(false);
+  const [txSecs, setTxSecs] = useState(0);
+  const [needAudioServer, setNeedAudioServer] = useState(false);
+  useEffect(() => {
+    if (!txBusy) return;
+    const timer = setInterval(() => setTxSecs((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [txBusy]);
+  const runTranscribe = async () => {
+    setErr(null); setNeedAudioServer(false);
+    if (!getAudioUrl()) { setNeedAudioServer(true); return; }
+    setTxBusy(true); setTxSecs(0);
+    try {
+      const b = (await getBlob(`${project.id}/${f.id}`)) ?? (await fetchRemoteFile(project, f.id));
+      if (!b) throw new Error(t('File is not on this device yet. Sign in and sync to download it.'));
+      const title = project.title !== 'New project' ? project.title : f.name.replace(/\.[^.]+$/, '');
+      onAudio(await transcribeAudio(b, f.name, title));
+    } catch (e) {
+      const m = (e as Error).message;
+      setErr(m === 'UNREACHABLE' ? t('Could not reach the audio transcription server. If it has not been used for a while it may be waking up: wait a minute and try again.') : t('Transcription failed: {e}', { e: t(m) }));
+    } finally { setTxBusy(false); }
+  };
   const audio = f.kind === 'audio' || f.kind === 'recording';
   const sheet = f.kind === 'pdf' || f.kind === 'image';
   return (
@@ -102,12 +126,15 @@ function FileRow({ project, f, isSource, onUse, onDelete, onOmr, onOpenSettings 
         {(f.kind === 'musicxml' || f.kind === 'midi') && !isSource && <button className="btn small" onClick={onUse}>{t('Use as source')}</button>}
         {isSource && <Badge tone="good">{t('source')}</Badge>}
         {(audio || f.kind === 'pdf' || f.kind === 'image') && <button className="btn small" onClick={toggle}>{open ? t('Hide') : audio ? t('Listen') : t('View')}</button>}
-        {audio && <button className="btn small" disabled={busy} onClick={runAudio}>{busy ? t('Analysing…') : t('Analyse audio')}</button>}
+        {audio && <button className="btn small primary" disabled={txBusy} onClick={runTranscribe}>{txBusy ? t('Transcribing… {t}', { t: fmtTime(txSecs) }) : t('Transcribe to notes')}</button>}
+        {audio && <button className="btn small" disabled={busy} onClick={runAudio}>{busy ? t('Analysing…') : t('Quick tempo & key')}</button>}
         {sheet && <button className="btn small primary" disabled={omrBusy} onClick={runOmr}>{omrBusy ? t('Reading… {t}', { t: fmtTime(omrSecs) }) : t('Read notes')}</button>}
         <button className="btn small ghost" onClick={onDelete} aria-label={t('Remove file')}>✕</button>
       </div>
       {err && <div className="error small">{err}</div>}
       {omrBusy && <div className="note small">{t('Reading the notation. One page usually takes 30 seconds to 2 minutes; longer if the server was asleep.')}</div>}
+      {txBusy && <div className="note small">{t('Separating voice and instruments, then writing down the notes. A 4-minute song takes about 3–6 minutes; longer if the server was asleep. Keep this page open.')}</div>}
+      {needAudioServer && <div className="note small">{t('Transcribing recordings needs the free audio transcription server. Set it up once in Settings.')} <button className="btn small" onClick={onOpenSettings}>{t('Open Settings')}</button></div>}
       {needServer && <div className="note small">{t('Reading notes from PDF or photos needs the free sheet-music reading server. Set it up once in Settings.')} <button className="btn small" onClick={onOpenSettings}>{t('Open Settings')}</button></div>}
       {open && url && audio && <audio controls src={url} className="audio" preload="metadata" />}
       {open && url && f.kind === 'image' && <img src={url} alt={f.name} className="preview" />}

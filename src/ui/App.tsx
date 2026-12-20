@@ -265,6 +265,18 @@ export function App() {
       case 'home': return <ProjectHome project={project} sourceError={sourceError} onUpload={onUpload} onRename={(t) => persist({ ...project, title: t })}
         onSetTempo={(bpm) => source && persist({ ...project, source: { ...project.source!, score: { ...source, tempo: bpm, importWarnings: source.importWarnings.filter((w) => !w.startsWith('No tempo')) } } })}
         onUseAsSource={async (f) => { const p = { ...project }; if (await setSourceFromFile(p, f)) { await persist(p); setTab('analysis'); } }}
+        onOpenSettings={() => setTab('settings')}
+        onOmrResult={async (from, r) => {
+          const p = { ...project, files: [...project.files] };
+          const blob = new Blob([r.musicxml], { type: 'application/vnd.recordare.musicxml+xml' });
+          const meta = await addFile(p, blob, `${from.name.replace(/\.[^.]+$/, '')} (OMR).musicxml`);
+          const ok = await setSourceFromFile(p, meta, blob);
+          await persist(p);
+          if (ok) {
+            flash(r.flagged ? t('Notes read. {n} measure(s) are marked for checking (see Analysis).', { n: r.flagged }) : t('Notes read. Please compare with the printed page.'));
+            setTab('analysis');
+          }
+        }}
         onDeleteFile={(f) => persist({ ...project, files: project.files.filter((x) => x.id !== f.id), source: project.source?.fileId === f.id ? undefined : project.source })} />;
       case 'analysis': return <AnalysisView analysis={analysis} score={source} />;
       case 'emotion': return <EmotionView analysis={analysis} />;

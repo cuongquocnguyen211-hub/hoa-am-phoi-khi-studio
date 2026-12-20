@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { barLength, uid, type ChordSymbol, type Dynamic, type Measure, type Mode, type Note, type Part, type Score } from './model';
 import { MUSICXML_KIND, mod12, stepAlterOctaveToMidi } from './theory';
 import { INSTRUMENT_LIST } from '../arrange/instruments';
+import { describeOmrIssues, readEmbeddedOmrIssues } from '../omr/review';
 
 const STEP_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -51,7 +52,8 @@ export function parseMusicXML(xml: string): Score {
   if (root.tagName === 'score-timewise') throw new Error('Timewise MusicXML is not supported yet; please export as partwise (the default in MuseScore, Finale, Sibelius, Dorico).');
   if (root.tagName !== 'score-partwise') throw new Error('Not a MusicXML score (missing <score-partwise>).');
 
-  const warnings: string[] = [];
+  // findings stored by the OMR reviewer come first: they matter most
+  const warnings: string[] = describeOmrIssues(readEmbeddedOmrIssues(root));
   const title = txt(root, 'work > work-title') || txt(root, 'movement-title') || txt(root, 'credit-words') || 'Untitled';
   const composer = Array.from(root.querySelectorAll('identification > creator')).find((c) => c.getAttribute('type') === 'composer')?.textContent?.trim();
 

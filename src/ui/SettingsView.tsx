@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { t } from './i18n';
 import { getCloudConfig, getSession, sendMagicLink, setCloudConfig, signIn, signOut, signUp, syncNow, type SyncReport } from '../storage/sync';
 import { Card } from './common';
+import { checkOmrServer, getOmrUrl, setOmrUrl } from '../omr/client';
 
 export function SettingsView({ onSynced, installPrompt }: { onSynced: () => void; installPrompt: (() => void) | null }) {
   const cfg = getCloudConfig();
@@ -56,9 +57,38 @@ export function SettingsView({ onSynced, installPrompt }: { onSynced: () => void
         {cfg && <button className="btn ghost small" onClick={() => { setCloudConfig(null); location.reload(); }}>{t('Disconnect cloud')}</button>}
         {msg && <p className="note">{msg}</p>}
       </Card>
+      <OmrSettings />
       <Card title={t('About')}>
         <p className="muted small">Hòa Âm Phối Khí Studio v0.1 · analysis and arranging run on your device; cloud storage only holds your own projects (row-level security). References: Open Music Theory; Belkin, Artistic Orchestration & Principles of Counterpoint; MIT 21M.302 voice-leading summaries; Krumhansl key profiles; Gabrielsson & Lindström emotion cues.</p>
       </Card>
     </div>
+  );
+}
+
+function OmrSettings() {
+  const [url, setUrl] = useState(getOmrUrl());
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const test = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      setOmrUrl(url);
+      const h = await checkOmrServer(url.trim().replace(/\/+$/, ''));
+      setMsg({ ok: true, text: t('Connected: {e}. You can now press "Read notes" next to a PDF or photo.', { e: h.engine ?? 'Audiveris' }) });
+    } catch (e) {
+      setMsg({ ok: false, text: t('Could not connect ({e}). Check the address; a server that was asleep can take a minute to wake up, then try again.', { e: (e as Error).message }) });
+    } finally { setBusy(false); }
+  };
+  return (
+    <Card title={t('Sheet music reading (PDF & photos)')}>
+      <p>{t('Reading notes from PDF or photos uses Audiveris, a free open-source program that needs more power than a phone has, so it runs on your own free server (Hugging Face). Your files are only processed there and are deleted right after.')}</p>
+      <label className="block">{t('Server address')} <input value={url} onChange={(e) => setUrl(e.target.value.trim())} placeholder="https://ten-cua-ban-hoa-am-phoi-khi-omr.hf.space" /></label>
+      <div className="row wrap">
+        <button className="btn primary" disabled={!url || busy} onClick={test}>{busy ? t('Connecting…') : t('Save and test')}</button>
+        {getOmrUrl() && <button className="btn ghost small" onClick={() => { setOmrUrl(''); setUrl(''); setMsg(null); }}>{t('Remove')}</button>}
+      </div>
+      {msg && <p className={msg.ok ? 'note' : 'error'}>{msg.text}</p>}
+      <p className="muted small">{t('Tips for good results: use the original PDF or a straight, sharp, well-lit photo of one page; printed music reads well, handwriting does not.')}</p>
+    </Card>
   );
 }

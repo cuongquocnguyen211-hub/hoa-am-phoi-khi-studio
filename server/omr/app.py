@@ -158,7 +158,8 @@ async def omr(file: UploadFile = File(...)):
                 except Exception as e:  # keep going; report it
                     log += f"\nWARN could not read {p.name}: {e}"
             if not movements:
-                detail = _clean_log(log)[-15:] or [f"Audiveris exited with code {code} and produced no MusicXML."]
+                tail = [ln for ln in log.strip().splitlines() if ln.strip() and not _NOISE.search(ln)][-12:]
+                detail = _clean_log(log)[-15:] or [f"Audiveris exited with code {code} and produced no MusicXML.", *tail]
                 raise HTTPException(422, {"message": "No music could be recognized in this file.", "log": detail})
             return {
                 "engine": _VERSION or "Audiveris",

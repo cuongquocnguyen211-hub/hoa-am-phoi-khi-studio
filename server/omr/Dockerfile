@@ -15,7 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Audiveris ships an Ubuntu installer with its own Java runtime.
 RUN curl -fsSL -o /tmp/audiveris.deb \
         "https://github.com/Audiveris/audiveris/releases/download/${AUDIVERIS_VERSION}/Audiveris-${AUDIVERIS_VERSION}-ubuntu24.04-x86_64.deb" \
-    && apt-get update && apt-get install -y --no-install-recommends /tmp/audiveris.deb \
+    && apt-get update \
+    # the installer's desktop-menu step fails in a container (no desktop); it is not needed for batch use
+    && (apt-get install -y --no-install-recommends /tmp/audiveris.deb \
+        || (rm -f /var/lib/dpkg/info/audiveris.postinst && dpkg --configure -a)) \
     && rm -rf /tmp/audiveris.deb /var/lib/apt/lists/* \
     && ls /opt/audiveris/bin
 

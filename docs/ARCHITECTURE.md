@@ -25,7 +25,7 @@ Playback/export       playback/    look-ahead Web Audio scheduler, mixer, GM sou
 Storage               storage/db   IndexedDB (offline-first: projects, file blobs)
                       storage/sync Supabase Auth + Postgres + Storage, realtime change notifications
 omr/                 OMR client (server address, upload, merge page movements) + reviewer (per-measure beat/range checks embedded in the MusicXML)
-OMR server (done)     server/omr: Docker, Audiveris 5.11 batch → MusicXML, Tesseract eng+vie for lyrics, FastAPI; free Hugging Face Space, deployed by CI
+OMR server (done)     server/omr: Docker, Audiveris 5.11 batch → MusicXML, Tesseract eng+vie for lyrics, FastAPI; Google Cloud Run via server/omr/deploy-cloud-run.sh (Cloud Shell), CI-tested
 Server (Phase 3)      Python worker: music21, MuseScore CLI (PDF engraving), FluidSynth (realistic audio), Basic Pitch + Demucs (audio→MIDI)
 ```
 

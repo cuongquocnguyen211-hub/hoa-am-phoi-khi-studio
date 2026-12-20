@@ -38,10 +38,12 @@ jobs:
           path: omr-test/*.json
 
   deploy:
-    # Publishes server/omr to a free Hugging Face Space once the owner has added
-    # a Hugging Face token (write access) as the repository secret HF_TOKEN.
+    # Optional: publishes server/omr to a Hugging Face Space (Docker Spaces now need
+    # a PRO plan). Enabled only when the repository variable OMR_DEPLOY_HF is "true"
+    # and the secret HF_TOKEN exists. The default host is Google Cloud Run, deployed
+    # from Cloud Shell with server/omr/deploy-cloud-run.sh.
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.OMR_DEPLOY_HF == 'true'
     runs-on: ubuntu-latest
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}

@@ -26,16 +26,7 @@ jobs:
           for f in omr-test/ave-maria.pdf omr-test/chula.png; do
             code=$(curl -s -o "$f.json" -w '%{http_code}' -H 'Origin: https://cuongquocnguyen211-hub.github.io' -F "file=@$f" http://localhost:7860/omr)
             echo "$f -> HTTP $code"
-            python3 - "$f.json" <<'PY'
-          import json, sys
-          r = json.load(open(sys.argv[1]))
-          if "movements" not in r:
-              print(json.dumps(r, indent=1)[:3000]); sys.exit(1)
-          xml = r["movements"][0]["musicxml"]
-          print("movements:", len(r["movements"]), "seconds:", r["seconds"], "notes:", xml.count("<note"), "measures:", xml.count("<measure "), "lyrics:", xml.count("<lyric"))
-          print("log:", *r["log"][:20], sep="\n  ")
-          assert xml.count("<note") > 20
-          PY
+            python3 server/omr/check_result.py "$f.json"
           done
       - name: Server log
         if: always()

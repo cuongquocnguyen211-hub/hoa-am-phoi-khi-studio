@@ -175,3 +175,4 @@ pre.chart { white-space: pre-wrap; background: var(--panel2); padding: .7rem; bo
 }
 
 .preview-note { background: #2a2414; border: 1px solid #5b4214; color: var(--accent); border-radius: 10px; padding: .6rem .8rem; font-size: .88rem; }
+.lang-btn { min-width: 64px; font-size: .8rem; white-space: nowrap; flex: none; } .lang-btn .dim { opacity: .5; }

@@ -1,0 +1,143 @@
+// Simple bilingual UI (English / Tiếng Việt). Strings are written in English
+// in the code and wrapped in t(); the Vietnamese dictionary below is looked up
+// by the English text. Missing entries fall back to English.
+
+export type Lang = 'en' | 'vi';
+const KEY = 'hapk-lang';
+
+export let lang: Lang = (() => {
+  try {
+    const s = localStorage.getItem(KEY) as Lang | null;
+    if (s === 'en' || s === 'vi') return s;
+    return navigator.language?.toLowerCase().startsWith('vi') ? 'vi' : 'en';
+  } catch { return 'en'; }
+})();
+
+export function setLang(l: Lang) {
+  lang = l;
+  try { localStorage.setItem(KEY, l); } catch { /* ignore */ }
+  document.documentElement.lang = l;
+}
+
+/** Translate; `vars` replaces {name} placeholders. */
+export function t(en: string, vars?: Record<string, string | number>): string {
+  let s = lang === 'vi' ? VI[en] ?? en : en;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+const VI: Record<string, string> = {
+  // shell & navigation
+  'AI Music Arranger · Professional Studio': 'Hòa âm phối khí AI · Phòng thu chuyên nghiệp',
+  'Project': 'Dự án', 'Analysis': 'Phân tích', 'Emotion': 'Cảm xúc', 'Arrange': 'Phối khí', 'Score & Parts': 'Tổng phổ & bè',
+  'Score': 'Tổng phổ', 'Timeline': 'Dòng thời gian', 'Mixer': 'Bàn trộn âm', 'Quality': 'Kiểm tra', 'Export': 'Xuất file', 'Settings': 'Cài đặt',
+  'More': 'Thêm', 'Projects': 'Dự án', 'All projects': 'Tất cả dự án',
+  'this device': 'trên máy này', 'signed out': 'chưa đăng nhập', 'offline': 'ngoại tuyến', 'syncing…': 'đang đồng bộ…', 'sync error': 'lỗi đồng bộ', 'synced': 'đã đồng bộ',
+  '+ New project': '+ Dự án mới', 'Try the demo (Amazing Grace)': 'Dùng thử bài mẫu (Ân Điển Diệu Kỳ)',
+  'No projects yet. Create one and upload a MusicXML, MIDI or audio file.': 'Chưa có dự án. Hãy tạo dự án mới và tải lên file MusicXML, MIDI hoặc âm thanh.',
+  'no score yet': 'chưa có bản nhạc', '{n} part(s)': '{n} bè', '{n} bars': '{n} ô nhịp', '{n} arrangement(s)': '{n} bản phối',
+  'Delete': 'Xóa', 'Delete "{t}"?': 'Xóa "{t}"?',
+  'Preview mode: this embedded preview cannot download files, print, record, install or sync. Use the installed app for those.': 'Chế độ xem thử: bản xem trước này không tải file, in, thu âm, cài đặt hay đồng bộ được. Hãy dùng ứng dụng đã cài để làm những việc đó.',
+  'Play': 'Phát', 'Pause': 'Tạm dừng', 'Stop': 'Dừng', 'Arrangement': 'Bản phối', 'Original': 'Bản gốc', 'What to play': 'Phát bản nào',
+  'Score imported and analysed.': 'Đã nhập và phân tích bản nhạc.', '{n} file(s) saved.': 'Đã lưu {n} file.',
+  'Arrangement ready: {p} parts, {m} measures.': 'Bản phối đã xong: {p} bè, {m} ô nhịp.', 'Arranging failed: {e}': 'Phối khí thất bại: {e}',
+  '{n} note(s) moved into range.': 'Đã chuyển {n} nốt vào đúng tầm âm.',
+  '{n} conflicting edit(s) kept as "conflict copy" projects.': 'Có {n} chỉnh sửa trùng nhau, đã lưu thành bản sao "conflict copy".',
+  'Loading realistic instrument sounds…': 'Đang tải âm thanh nhạc cụ thật…',
+  'Realistic sampled instruments loaded (General MIDI soundfonts).': 'Đã tải âm thanh nhạc cụ thật (General MIDI soundfonts).',
+  'Offline: using the built-in synthesizer.': 'Ngoại tuyến: dùng bộ tổng hợp âm thanh có sẵn.', 'Built-in synthesizer.': 'Bộ tổng hợp âm thanh có sẵn.',
+  'Language': 'Ngôn ngữ',
+
+  // project home
+  'Title': 'Tên', 'Source': 'Bản nguồn', 'Tempo': 'Nhịp độ', 'Upload music': 'Tải nhạc lên',
+  'Tap to choose or drop files': 'Chạm để chọn hoặc kéo thả file vào đây',
+  'Best results: export MusicXML from MuseScore, Finale, Sibelius, Dorico or a scanning app (e.g. PlayScore 2 / Newzik on iPhone). PDF and photos are stored and viewable; automatic reading of printed notation (OMR) is planned for the server-side phase and is not done yet, so the app will not guess notes from images.':
+    'Tốt nhất: xuất MusicXML từ MuseScore, Finale, Sibelius, Dorico hoặc ứng dụng quét bản nhạc (ví dụ PlayScore 2 / Newzik trên iPhone). PDF và ảnh được lưu và xem được; tính năng tự đọc bản nhạc in (OMR) sẽ có ở giai đoạn sau, nên hiện ứng dụng không đoán nốt nhạc từ hình ảnh.',
+  'Files ({n})': 'File ({n})', 'No files yet.': 'Chưa có file.', 'Use as source': 'Dùng làm bản nguồn', 'source': 'bản nguồn',
+  'Hide': 'Ẩn', 'Listen': 'Nghe', 'View': 'Xem', 'Analyse audio': 'Phân tích âm thanh', 'Analysing…': 'Đang phân tích…', 'Remove file': 'Xóa file',
+  'in cloud': 'trên đám mây', '● Record audio': '● Thu âm', 'Stop ({t})': 'Dừng ({t})',
+  'File is not on this device yet. Sign in and sync to download it.': 'File chưa có trên máy này. Hãy đăng nhập và đồng bộ để tải về.',
+  'Duration': 'Thời lượng', 'Key': 'Giọng',
+
+  // analysis
+  'Upload or open a score (MusicXML, MIDI) to see the analysis.': 'Tải lên hoặc mở một bản nhạc (MusicXML, MIDI) để xem phân tích.',
+  'Key, meter, tempo': 'Giọng, nhịp, nhịp độ', 'confidence {n}%': 'độ tin cậy {n}%', 'Alternatives': 'Khả năng khác', 'Meter': 'Nhịp', 'Form': 'Cấu trúc',
+  '({n} phrases)': '({n} câu nhạc)', 'Melody': 'Giai điệu', 'Evidence (observations)': 'Bằng chứng (quan sát)',
+  'Uncertain or missing information': 'Thông tin chưa chắc chắn hoặc còn thiếu', 'Phrases and cadences': 'Câu nhạc và kết',
+  'Phrase': 'Câu', 'Measures': 'Ô nhịp', 'Label': 'Ký hiệu', 'Cadence': 'Kết', 'Harmony': 'Hòa âm',
+  'Blue = notated in the file · grey = inferred from the notes (confidence shown by "?") · notes on hover explain secondary dominants and borrowed chords.':
+    'Xanh = hợp âm ghi trong file · xám = suy ra từ các nốt ("?" là chưa chắc) · rê chuột để xem giải thích át phụ và hợp âm mượn.',
+  'Analyse a score first.': 'Hãy phân tích một bản nhạc trước.', 'Emotional Journey Map': 'Bản đồ hành trình cảm xúc',
+  'Intensity': 'Cường độ', 'Harmonic/melodic tension': 'Độ căng hòa âm/giai điệu', 'Phrase {n} ({l})': 'Câu {n} ({l})',
+  'Interpretation:': 'Diễn giải:', 'Musical evidence (observations)': 'Bằng chứng âm nhạc (quan sát)', 'Method': 'Phương pháp',
+  'Observations are measured from the notes; interpretations are possibilities, not facts about the composer\'s intent.': 'Quan sát được đo từ các nốt nhạc; diễn giải chỉ là khả năng, không phải sự thật về ý định của tác giả.',
+  'joy': 'vui mừng', 'peace': 'bình an', 'hope': 'hy vọng', 'longing': 'khao khát', 'sadness': 'buồn', 'sorrow': 'đau buồn', 'reverence': 'tôn kính',
+  'awe': 'kính sợ', 'triumph': 'khải hoàn', 'intimacy': 'thân mật', 'tension': 'căng thẳng', 'release': 'giải tỏa',
+  'Generate an arrangement to see its timeline.': 'Hãy tạo bản phối để xem dòng thời gian.', 'Arrangement timeline': 'Dòng thời gian bản phối', 'Instrument': 'Nhạc cụ',
+  'Generate an arrangement to run quality control.': 'Hãy tạo bản phối để kiểm tra chất lượng.', 'Quality control': 'Kiểm tra chất lượng',
+  '{n} errors': '{n} lỗi', '{n} warnings': '{n} cảnh báo', 'Suggestion:': 'Gợi ý:', 'Fix automatically': 'Tự động sửa',
+
+  // arrange
+  'Analyse a score first; the arranger uses the analysis (key, chords, phrases, emotions).': 'Hãy phân tích bản nhạc trước; phần phối khí dựa vào phân tích (giọng, hợp âm, câu nhạc, cảm xúc).',
+  '1 · Style': '1 · Phong cách', '2 · Instruments': '2 · Nhạc cụ', '3 · Form': '3 · Cấu trúc bài', 'Texture:': 'Kết cấu:', 'Harmony:': 'Hòa âm:',
+  'Reset to recommended': 'Trở về đề xuất', 'Remove': 'Bỏ', '+ Add instrument': '+ Thêm nhạc cụ', 'range {r}': 'tầm âm {r}', 'Skill level': 'Trình độ',
+  'beginner': 'mới học', 'intermediate': 'trung bình', 'advanced': 'khá', 'professional': 'chuyên nghiệp',
+  'Verses / passes': 'Số lần hát (câu/đoạn)', 'Instrumental intro': 'Dạo đầu nhạc cụ', 'Ending tag': 'Đoạn kết',
+  'Each verse gets its own intensity so the arrangement builds (e.g. worship: soft verse 1 → band verse 2 → breakdown and full final lift).':
+    'Mỗi lần hát có cường độ riêng để bản phối phát triển dần (ví dụ thờ phượng: lần 1 nhẹ → lần 2 cả ban nhạc → lắng xuống rồi bùng lên ở lần cuối).',
+  'Generate arrangement & parts': 'Tạo bản phối & các bè', 'Arranging…': 'Đang phối khí…', 'Arrangements in this project': 'Các bản phối trong dự án', 'None yet.': 'Chưa có.',
+  'Delete arrangement': 'Xóa bản phối',
+  'Melody / lead': 'Giai điệu chính', 'Countermelody': 'Đối điệu', 'Sustained harmony': 'Hòa âm ngân dài', 'Harmony & rhythm': 'Hòa âm & tiết tấu', 'Bass foundation': 'Nền bè trầm',
+  'Rhythm': 'Tiết tấu', 'Groove & transitions': 'Nhịp điệu & chuyển đoạn', 'Color & fills': 'Màu sắc & câu lót', 'Choir voice': 'Bè hợp xướng',
+  // styles
+  'Original / Faithful': 'Nguyên bản / Trung thành', 'Acoustic': 'Mộc (Acoustic)', 'Contemporary Band': 'Ban nhạc hiện đại', 'Cinematic Orchestra': 'Dàn nhạc điện ảnh',
+  'Gospel': 'Phúc âm (Gospel)', 'Classical': 'Cổ điển', 'Contemporary Worship': 'Thờ phượng hiện đại',
+  'Respects the original melody and harmony exactly; supportive accompaniment without reharmonization.': 'Giữ đúng giai điệu và hòa âm gốc; đệm nâng đỡ, không đổi hòa âm.',
+  'Intimate unplugged sound: finger-picked guitar, piano, light percussion and a solo string or woodwind voice.': 'Âm thanh mộc gần gũi: guitar móc dây, piano, bộ gõ nhẹ và một kèn gỗ hoặc đàn dây độc tấu.',
+  'Rhythm section driven: drums, bass, electric & acoustic guitar, keys and synth pad.': 'Dựa trên nhóm tiết tấu: trống, bass, guitar điện & mộc, keyboard và synth pad.',
+  'Full orchestra: string ostinati, noble horns, soaring violins, brass and timpani-like percussion at the climax.': 'Dàn nhạc đầy đủ: dây lặp nhịp, kèn cor trang trọng, violin bay bổng, kèn đồng và trống định âm ở cao trào.',
+  'Piano/organ-led with extended chords, walk-ups, choir harmonies and a shout-style climax.': 'Piano/organ dẫn dắt với hợp âm mở rộng, bass đi lên, hợp xướng bè và cao trào mạnh mẽ.',
+  'Chamber/orchestral classical texture with strict voice leading, Alberti/arpeggiated accompaniment and woodwind dialogue.': 'Kết cấu cổ điển thính phòng/dàn nhạc, dẫn bè chặt chẽ, đệm Alberti/rải hợp âm và đối thoại kèn gỗ.',
+  'Church band + choir for congregational singing: clear melody, pad-led intro, build, breakdown verse, full final verse.': 'Ban nhạc nhà thờ + ca đoàn cho hội chúng hát: giai điệu rõ ràng, dạo đầu bằng pad, phát triển dần, đoạn lắng, đoạn cuối đầy đủ.',
+
+  // score tab
+  'Generate an arrangement (Arrange tab) to see the conductor score and individual parts.': 'Hãy tạo bản phối (thẻ Phối khí) để xem tổng phổ và từng bè.',
+  'Full conductor score': 'Tổng phổ chỉ huy', 'Part: {n}': 'Bè: {n}', 'Concert pitch': 'Cao độ thực', 'Zoom': 'Phóng to', 'Edit notes': 'Sửa nốt', 'Close editor': 'Đóng trình sửa',
+  'Print / PDF': 'In / PDF', 'All parts PDF': 'PDF tất cả các bè', 'Rendering notation…': 'Đang vẽ bản nhạc…',
+  'Note editor': 'Trình sửa nốt', 'Measure': 'Ô nhịp', 'Previous measure': 'Ô nhịp trước', 'Next measure': 'Ô nhịp sau', 'Rest (no notes) in this measure.': 'Ô nhịp này nghỉ (không có nốt).',
+  'Beat': 'Phách', 'Pitch (concert)': 'Cao độ (thực)', 'Sound': 'Âm thanh', 'out of range': 'ngoài tầm âm', '+ Add note': '+ Thêm nốt', 'Delete note': 'Xóa nốt',
+  'Changes update the conductor score and this part together, and are saved and synced.': 'Thay đổi sẽ cập nhật cả tổng phổ lẫn bè này, và được lưu, đồng bộ.',
+  'whole': 'tròn', 'dotted half': 'trắng chấm', 'half': 'trắng', 'dotted quarter': 'đen chấm', 'quarter': 'đen', 'dotted 8th': 'móc đơn chấm', 'eighth': 'móc đơn', '16th': 'móc kép',
+  'Preparing {n} page set(s) for printing… ({r}/{n})': 'Đang chuẩn bị {n} phần để in… ({r}/{n})',
+
+  // mixer & export
+  'Generate an arrangement to use the mixer.': 'Hãy tạo bản phối để dùng bàn trộn âm.', 'Realistic sounds': 'Âm thanh thật',
+  'Solo several parts to hear combinations (e.g. piano + bass + drums). Mute/solo/volume also apply to WAV/MP3 export.': 'Bật Solo nhiều bè để nghe kết hợp (ví dụ piano + bass + trống). Tắt tiếng/solo/âm lượng cũng áp dụng khi xuất WAV/MP3.',
+  'Generate an arrangement to export it.': 'Hãy tạo bản phối để xuất file.', 'Notation (editable)': 'Bản nhạc (sửa được)',
+  'Full score – MusicXML': 'Tổng phổ – MusicXML', 'Full score in concert pitch – MusicXML': 'Tổng phổ cao độ thực – MusicXML',
+  'Everything (all parts + MIDI + charts) – ZIP': 'Tất cả (các bè + MIDI + hợp âm) – ZIP', 'Individual parts': 'Từng bè',
+  'PDF: use "Print / PDF" or "All parts PDF" in the Score tab (choose "Save as PDF"; on iPhone use Share → Print → pinch to save as PDF). MusicXML opens in MuseScore, Finale, Sibelius, Dorico.':
+    'PDF: dùng "In / PDF" hoặc "PDF tất cả các bè" ở thẻ Tổng phổ (chọn "Lưu thành PDF"; trên iPhone: Chia sẻ → In → chụm hai ngón để lưu PDF). MusicXML mở được bằng MuseScore, Finale, Sibelius, Dorico.',
+  'Audio & MIDI': 'Âm thanh & MIDI', 'Full arrangement – MIDI': 'Toàn bản phối – MIDI', 'WAV (current mix)': 'WAV (theo bàn trộn hiện tại)', 'MP3 (current mix)': 'MP3 (theo bàn trộn hiện tại)',
+  'Rendering… (can take up to a minute)': 'Đang dựng âm thanh… (có thể mất khoảng 1 phút)', 'Rendering & encoding… (up to a few minutes)': 'Đang dựng & mã hóa… (có thể mất vài phút)',
+  'Audio files are rendered with the built-in synthesizer so they work offline. For studio-quality audio import the MIDI/MusicXML into a DAW or MuseScore (realistic server rendering with FluidSynth is part of Phase 3).':
+    'File âm thanh được dựng bằng bộ tổng hợp có sẵn nên chạy được khi ngoại tuyến. Muốn chất lượng phòng thu, hãy nhập MIDI/MusicXML vào phần mềm DAW hoặc MuseScore (dựng âm thanh thật trên máy chủ bằng FluidSynth sẽ có ở Giai đoạn 3).',
+  'Charts & instructions': 'Sơ đồ hợp âm & hướng dẫn', 'Chord chart (.txt)': 'Sơ đồ hợp âm (.txt)', 'Lyrics + chords (ChordPro)': 'Lời + hợp âm (ChordPro)',
+  'Performance instructions (.md)': 'Hướng dẫn trình diễn (.md)', 'Performance instructions': 'Hướng dẫn trình diễn', '{l} failed: {e}': '{l} thất bại: {e}',
+
+  // settings
+  'Install the app': 'Cài đặt ứng dụng', 'Installed – running as an app.': 'Đã cài – đang chạy như ứng dụng.',
+  'Open this page in Safari.': 'Mở trang này bằng Safari.', 'Tap the Share button.': 'Chạm nút Chia sẻ.', 'Choose Add to Home Screen.': 'Chọn "Thêm vào MH chính".',
+  'Install on this computer': 'Cài trên máy tính này',
+  'In Edge or Chrome on Windows use the install icon in the address bar (or menu → Apps → Install).': 'Trên Edge hoặc Chrome (Windows), bấm biểu tượng cài đặt ở thanh địa chỉ (hoặc menu → Ứng dụng → Cài đặt).',
+  'Projects you have opened stay available offline; changes made offline are synced when you reconnect.': 'Các dự án đã mở vẫn dùng được khi ngoại tuyến; thay đổi sẽ được đồng bộ khi có mạng lại.',
+  'Account & cloud sync (Windows ⇄ iPhone)': 'Tài khoản & đồng bộ đám mây (Windows ⇄ iPhone)',
+  'To use the same projects on your computer and iPhone, connect a free Supabase project (one-time setup, see the README). Until then projects are saved on this device only.':
+    'Để dùng cùng dự án trên máy tính và iPhone, hãy kết nối một dự án Supabase miễn phí (cài một lần, xem README). Trước khi kết nối, dự án chỉ lưu trên máy này.',
+  'Supabase URL': 'Địa chỉ Supabase', 'Anon public key': 'Khóa công khai (anon)', 'Save connection': 'Lưu kết nối', 'Signed in as': 'Đã đăng nhập:',
+  'Sync now': 'Đồng bộ ngay', 'Sign out': 'Đăng xuất', 'Signed out.': 'Đã đăng xuất.', 'Synced.': 'Đã đồng bộ.', 'Email': 'Email', 'Password': 'Mật khẩu',
+  'Sign in': 'Đăng nhập', 'Create account': 'Tạo tài khoản', 'Email me a link': 'Gửi liên kết đăng nhập qua email', 'Signed in.': 'Đã đăng nhập.',
+  'Account created. Check your email to confirm, then sign in.': 'Đã tạo tài khoản. Hãy kiểm tra email để xác nhận rồi đăng nhập.',
+  'Sign-in link sent to your email.': 'Đã gửi liên kết đăng nhập vào email.', 'Disconnect cloud': 'Ngắt kết nối đám mây', 'About': 'Giới thiệu',
+  'Last sync: pushed {a}, pulled {b}, files {c}': 'Lần đồng bộ gần nhất: gửi {a}, nhận {b}, file {c}',
+};

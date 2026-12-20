@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { t, lang as initialLang, setLang, type Lang } from './i18n';
 import { cloneScore, type Score } from '../core/model';
 import { loadMusicXMLFile } from '../core/musicxml-parse';
 import { midiToScore } from '../core/midi-import';
@@ -60,6 +61,9 @@ export function App() {
   const installEvt = useRef<any>(null);
   const [canInstall, setCanInstall] = useState(false);
   const pausedAt = useRef(0);
+  const [lang, setLangState] = useState<Lang>(initialLang);
+  const toggleLang = () => { const l: Lang = lang === 'vi' ? 'en' : 'vi'; setLang(l); setLangState(l); };
+  const langBtn = <button className="btn small lang-btn" onClick={toggleLang} aria-label={t('Language')} title={t('Language')}>{lang === 'vi' ? <><b>VI</b><span className="dim"> · EN</span></> : <><span className="dim">VI · </span><b>EN</b></>}</button>;
 
   const refreshList = useCallback(async () => setProjects(await listProjects()), []);
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(null), 3500); };
@@ -92,7 +96,7 @@ export function App() {
     setSyncState(r.error ? (r.error === 'Offline' ? 'offline' : 'error') : 'synced');
     await refreshList();
     if (r.pulled && project) { const fresh = await getProject(project.id); if (fresh && fresh.rev !== project.rev) setProject(fresh); }
-    if (r.conflicts) flash(`${r.conflicts} conflicting edit(s) kept as "conflict copy" projects.`);
+    if (r.conflicts) flash(t('{n} conflicting edit(s) kept as "conflict copy" projects.', { n: r.conflicts }));
   }, [project, refreshList]);
   const syncRef = useRef(doSync);
   syncRef.current = doSync;
@@ -130,9 +134,9 @@ export function App() {
     setPos(null);
     pausedAt.current = 0;
     if (realistic) {
-      setFontStatus('Loading realistic instrument sounds…');
-      player.loadFonts((d, t) => setFontStatus(`Loading realistic instrument sounds… ${d}/${t}`)).then(() => setFontStatus(player.fonts.some(Boolean) ? 'Realistic sampled instruments loaded (General MIDI soundfonts).' : 'Offline: using the built-in synthesizer.'));
-    } else setFontStatus('Built-in synthesizer.');
+      setFontStatus(t('Loading realistic instrument sounds…'));
+      player.loadFonts((d, tot) => setFontStatus(`${t('Loading realistic instrument sounds…')} ${d}/${tot}`)).then(() => setFontStatus(player.fonts.some(Boolean) ? t('Realistic sampled instruments loaded (General MIDI soundfonts).') : t('Offline: using the built-in synthesizer.')));
+    } else setFontStatus(t('Built-in synthesizer.'));
     player.onPosition = (q) => setPos(q);
     player.onEnd = () => { setPlaying(false); setPos(null); pausedAt.current = 0; };
   }, [playScore, realistic]);
@@ -198,8 +202,8 @@ export function App() {
         await persist({ ...project, arrangements: [...project.arrangements, a], activeArrangementId: a.id });
         setPlayTarget('arr');
         setTab('score');
-        flash(`Arrangement ready: ${res.score.parts.length} parts, ${res.score.measures.length} measures.`);
-      } catch (e) { console.error(e); flash(`Arranging failed: ${(e as Error).message}`); } finally { setBusy(false); }
+        flash(t('Arrangement ready: {p} parts, {m} measures.', { p: res.score.parts.length, m: res.score.measures.length }));
+      } catch (e) { console.error(e); flash(t('Arranging failed: {e}', { e: (e as Error).message })); } finally { setBusy(false); }
     }, 30);
   };
 
@@ -210,15 +214,15 @@ export function App() {
   };
 
   const title = project?.title ?? 'Hòa Âm Phối Khí Studio';
-  const syncBadge = !getCloudConfig() ? <Badge>this device</Badge> : !signedIn ? <Badge tone="warn">signed out</Badge> : !online ? <Badge tone="warn">offline</Badge> : syncState === 'syncing' ? <Badge tone="accent">syncing…</Badge> : syncState === 'error' ? <Badge tone="bad">sync error</Badge> : <Badge tone="good">synced</Badge>;
+  const syncBadge = !getCloudConfig() ? <Badge>{t('this device')}</Badge> : !signedIn ? <Badge tone="warn">{t('signed out')}</Badge> : !online ? <Badge tone="warn">{t('offline')}</Badge> : syncState === 'syncing' ? <Badge tone="accent">{t('syncing…')}</Badge> : syncState === 'error' ? <Badge tone="bad">{t('sync error')}</Badge> : <Badge tone="good">{t('synced')}</Badge>;
   const spq = playScore ? 60 / playScore.tempo : 0.8;
   const measureNow = playScore && pos !== null ? playScore.measures.filter((m) => m.start <= pos + 1e-6).pop()?.number : undefined;
   const transport = playScore && (
     <div className="transport">
       <button className="btn icon play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-      <button className="btn icon" onClick={stop} aria-label="Stop">■</button>
-      {arrScore && source && <select value={playTarget} onChange={(e) => { stop(); setPlayTarget(e.target.value as 'arr' | 'src'); }} aria-label="What to play">
-        <option value="arr">Arrangement</option><option value="src">Original</option>
+      <button className="btn icon" onClick={stop} aria-label={t('Stop')}>■</button>
+      {arrScore && source && <select value={playTarget} onChange={(e) => { stop(); setPlayTarget(e.target.value as 'arr' | 'src'); }} aria-label={t('What to play')}>
+        <option value="arr">{t('Arrangement')}</option><option value="src">{t('Original')}</option>
       </select>}
       <span className="pos">{fmtTime((pos ?? pausedAt.current) * spq)} / {fmtTime(playScore.length * spq)}{measureNow !== undefined ? ` · m.${measureNow}` : ''}</span>
     </div>
@@ -227,25 +231,25 @@ export function App() {
   // ---------- project list (home screen) ----------
   if (!project) {
     return (
-      <div className="app home-screen">
+      <div className="app home-screen" key={lang}>
         <header className="home-h">
-          <div className="brand"><span className="logo">♫</span><div><h1>Hòa Âm Phối Khí</h1><p>AI Music Arranger · Professional Studio</p></div></div>
-          <div className="row">{syncBadge}<button className="btn ghost" onClick={() => { setProject({ ...newProject('Settings'), id: '__settings' }); setTab('settings'); }}>Settings</button></div>
+          <div className="brand"><span className="logo">♫</span><div><h1>Hòa Âm Phối Khí</h1><p>{t('AI Music Arranger · Professional Studio')}</p></div></div>
+          <div className="row">{syncBadge}{langBtn}<button className="btn ghost" onClick={() => { setProject({ ...newProject('Settings'), id: '__settings' }); setTab('settings'); }}>{t('Settings')}</button></div>
         </header>
         <main className="home-main">
-          {embedded && <div className="preview-note">Preview mode: this embedded preview cannot download files, print, record, install or sync. Use the installed app for those.</div>}
+          {embedded && <div className="preview-note">{t('Preview mode: this embedded preview cannot download files, print, record, install or sync. Use the installed app for those.')}</div>}
           <div className="row wrap">
-            <button className="btn primary big" onClick={() => createProject(false)}>+ New project</button>
-            <button className="btn big" onClick={() => createProject(true)}>Try the demo (Amazing Grace)</button>
+            <button className="btn primary big" onClick={() => createProject(false)}>{t('+ New project')}</button>
+            <button className="btn big" onClick={() => createProject(true)}>{t('Try the demo (Amazing Grace)')}</button>
           </div>
-          {projects.length === 0 ? <Empty>No projects yet. Create one and upload a MusicXML, MIDI or audio file.</Empty> : (
+          {projects.length === 0 ? <Empty>{t('No projects yet. Create one and upload a MusicXML, MIDI or audio file.')}</Empty> : (
             <ul className="proj-list">{projects.map((p) => (
               <li key={p.id}>
                 <button className="proj" onClick={() => openProject(p.id)}>
                   <strong>{p.title}</strong>
-                  <span className="muted small">{p.source ? `${p.source.score.parts.length} part(s) · ${p.source.score.measures.length} bars` : 'no score yet'} · {p.arrangements.length} arrangement(s) · {new Date(p.updatedAt).toLocaleDateString()}</span>
+                  <span className="muted small">{p.source ? `${t('{n} part(s)', { n: p.source.score.parts.length })} · ${t('{n} bars', { n: p.source.score.measures.length })}` : t('no score yet')} · {t('{n} arrangement(s)', { n: p.arrangements.length })} · {new Date(p.updatedAt).toLocaleDateString()}</span>
                 </button>
-                <button className="btn ghost small" onClick={async () => { if (confirm(`Delete "${p.title}"?`)) { await deleteProject(p.id); refreshList(); } }} aria-label={`Delete ${p.title}`}>Delete</button>
+                <button className="btn ghost small" onClick={async () => { if (confirm(t('Delete "{t}"?', { t: p.title }))) { await deleteProject(p.id); refreshList(); } }} aria-label={`Delete ${p.title}`}>{t('Delete')}</button>
               </li>
             ))}</ul>
           )}
@@ -270,22 +274,22 @@ export function App() {
       case 'score': return <ScoreTab score={arrScore} positionQ={playTarget === 'arr' ? pos : null} onChange={(s) => editArrangement(s)} mobile={mobile} />;
       case 'timeline': return <TimelineView score={arrScore} />;
       case 'mixer': return <MixerView score={playScore} mix={mix} onMix={onMix} realistic={realistic} setRealistic={setRealistic} fontStatus={fontStatus} />;
-      case 'qc': return <QCView issues={qc} onFix={(i) => { if (!arrScore) return; const s = cloneScore(arrScore); const n = fixRanges(s, i.partId); editArrangement(s); flash(`${n} note(s) moved into range.`); }} />;
+      case 'qc': return <QCView issues={qc} onFix={(i) => { if (!arrScore) return; const s = cloneScore(arrScore); const n = fixRanges(s, i.partId); editArrangement(s); flash(t('{n} note(s) moved into range.', { n })); }} />;
       case 'export': return <ExportView score={arrScore} styleId={active?.options.style} notes={active?.notes ?? []} mix={mix} />;
       case 'settings': return <SettingsView onSynced={() => { refreshList(); doSync(); }} installPrompt={canInstall ? () => installEvt.current?.prompt() : null} />;
     }
   })();
 
   return (
-    <div className={`app ${mobile ? 'mobile' : 'desktop'}`}>
+    <div className={`app ${mobile ? 'mobile' : 'desktop'}`} data-lang={lang}>
       {!mobile && (
         <aside className="sidebar">
           <button className="brand small" onClick={() => { stop(); setProject(null); refreshList(); }}><span className="logo">♫</span><span>Hòa Âm Phối Khí</span></button>
-          <nav className="side-tabs">{TABS.filter(([t]) => !isSettingsOnly || t === 'settings').map(([t, label, ic]) => (
-            <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}><span className="ic">{ic}</span>{label}</button>
+          <nav className="side-tabs">{TABS.filter(([tb]) => !isSettingsOnly || tb === 'settings').map(([tb, label, ic]) => (
+            <button key={tb} className={tab === tb ? 'on' : ''} onClick={() => setTab(tb)}><span className="ic">{ic}</span>{t(label)}</button>
           ))}</nav>
           <div className="side-projects">
-            <h4>Projects</h4>
+            <h4>{t('Projects')}</h4>
             {projects.slice(0, 12).map((p) => <button key={p.id} className={p.id === project.id ? 'on' : ''} onClick={() => openProject(p.id)}>{p.title}</button>)}
           </div>
           <div className="side-foot">{syncBadge}</div>
@@ -293,10 +297,11 @@ export function App() {
       )}
       <main className="main">
         <header className="topbar">
-          {mobile && <button className="btn ghost icon" onClick={() => { stop(); setProject(null); refreshList(); }} aria-label="All projects">‹</button>}
-          <h2 className="title">{isSettingsOnly ? 'Settings' : title}</h2>
+          {mobile && <button className="btn ghost icon" onClick={() => { stop(); setProject(null); refreshList(); }} aria-label={t('All projects')}>‹</button>}
+          <h2 className="title">{isSettingsOnly ? t('Settings') : title}</h2>
           {active && !mobile && <span className="muted small">{active.name}</span>}
           <div className="spacer" />
+          {langBtn}
           {mobile ? syncBadge : transport}
         </header>
         <section className="content">{view}</section>
@@ -304,14 +309,14 @@ export function App() {
       </main>
       {mobile && !isSettingsOnly && (
         <nav className="tabbar">
-          {MOBILE_TABS.map((t) => { const d = TABS.find((x) => x[0] === t)!; return <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setMoreOpen(false); }}><span className="ic">{d[2]}</span><span>{d[1].split(' ')[0]}</span></button>; })}
-          <button className={moreOpen || !MOBILE_TABS.includes(tab) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)}><span className="ic">⋯</span><span>More</span></button>
+          {MOBILE_TABS.map((tb) => { const d = TABS.find((x) => x[0] === tb)!; return <button key={tb} className={tab === tb ? 'on' : ''} onClick={() => { setTab(tb); setMoreOpen(false); }}><span className="ic">{d[2]}</span><span>{t(d[1] === 'Score & Parts' ? 'Score' : d[1])}</span></button>; })}
+          <button className={moreOpen || !MOBILE_TABS.includes(tab) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)}><span className="ic">⋯</span><span>{t('More')}</span></button>
         </nav>
       )}
       {mobile && moreOpen && (
         <div className="sheet" onClick={() => setMoreOpen(false)}>
           <div className="sheet-b" onClick={(e) => e.stopPropagation()}>
-            {TABS.filter(([t]) => !MOBILE_TABS.includes(t)).map(([t, label, ic]) => <button key={t} onClick={() => { setTab(t); setMoreOpen(false); }}><span className="ic">{ic}</span>{label}</button>)}
+            {TABS.filter(([tb]) => !MOBILE_TABS.includes(tb)).map(([tb, label, ic]) => <button key={tb} onClick={() => { setTab(tb); setMoreOpen(false); }}><span className="ic">{ic}</span>{t(label)}</button>)}
           </div>
         </div>
       )}

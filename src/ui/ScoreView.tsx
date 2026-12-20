@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from './i18n';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 
 /** Renders MusicXML with OpenSheetMusicDisplay and follows playback with a cursor. */
@@ -60,7 +61,7 @@ export function ScoreView({ xml, zoom = 1, positionQ, compact, onReady, classNam
 
   return (
     <div className={`score-view ${className ?? ''}`}>
-      {busy && <div className="score-busy">Rendering notation…</div>}
+      {busy && <div className="score-busy">{t('Rendering notation…')}</div>}
       {error && <div className="error">Could not render notation: {error}</div>}
       <div ref={host} className="score-host" />
     </div>

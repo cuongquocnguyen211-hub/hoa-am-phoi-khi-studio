@@ -3,6 +3,7 @@ import { t, localizeScore } from './i18n';
 import type { Score } from '../core/model';
 import { scoreToMusicXML } from '../core/musicxml-write';
 import { audioBufferToMp3, audioBufferToWav, download, exportPackage, renderAudio, safeName, scoreToMidi } from '../export/exporters';
+import { flStudioPackage } from '../export/fl-studio';
 import { chordChart, chordPro, performanceInstructions } from '../arrange/instructions';
 import type { StyleId } from '../arrange/styles';
 import { INSTRUMENTS } from '../arrange/instruments';
@@ -64,6 +65,12 @@ export function ExportView({ score, styleId, notes, mix }: { score: Score | null
           <button className="btn" disabled={!!busy} onClick={() => run('MP3', async () => download(await audioBufferToMp3(await renderAudio(score, mix)), `${base}.mp3`))}>{busy === 'MP3' ? t('Rendering & encoding… (up to a few minutes)') : t('MP3 (current mix)')}</button>
         </div>
         <p className="muted small">{t('Audio files are rendered with the built-in synthesizer so they work offline. For studio-quality audio import the MIDI/MusicXML into a DAW or MuseScore (realistic server rendering with FluidSynth is part of Phase 3).')}</p>
+      </Card>
+      <Card title={t('FL Studio')}>
+        <div className="btn-col">
+          <button className="btn primary" disabled={!!busy} onClick={() => run('FL Studio', async () => download(await flStudioPackage(ls, (s) => t(s)), `${base}_FL-Studio.zip`, 'application/zip'))}>{busy === 'FL Studio' ? t('Preparing the FL Studio package…') : t('Export for FL Studio (MIDI package – ZIP)')}</button>
+        </div>
+        <p className="muted small">{t('One MIDI file with every instrument on its own named track (correct General MIDI sound, drums on channel 10), tempo, time signature and section markers, plus one MIDI file per instrument and step-by-step instructions. In FL Studio: File → Import → MIDI file.')}</p>
       </Card>
       <Card title={t('Charts & instructions')}>
         <div className="btn-col">

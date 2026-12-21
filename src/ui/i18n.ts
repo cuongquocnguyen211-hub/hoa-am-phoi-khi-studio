@@ -5,6 +5,7 @@
 import type { Score } from '../core/model';
 import { VI_MUSIC } from './i18n-music';
 import { VI_BAND } from './i18n-band';
+import { VI_FL } from './i18n-fl';
 
 export type Lang = 'en' | 'vi';
 const KEY = 'hapk-lang';
@@ -313,4 +314,4 @@ const VI: Record<string, string> = {
 };
 
 // generated-text vocabulary (analysis, arranger, QC); later keys refine earlier ones
-Object.assign(VI, VI_MUSIC, VI_BAND);
+Object.assign(VI, VI_MUSIC, VI_BAND, VI_FL);

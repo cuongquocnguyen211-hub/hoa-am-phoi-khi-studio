@@ -12,7 +12,7 @@ An installable web app (PWA) for **Windows and iPhone** that analyses music, map
 - Conductor score (transposed or concert pitch) and individual parts rendered as notation; note editor (changes update score and parts together).
 - Timeline (who plays what, where), quality control with auto-fix, playback with solo/mute/volume and a moving cursor.
 - **Read notes from PDF and photos (OMR)**: a "Read notes" button sends printed sheet music to your own free Audiveris server (see below) and imports the result as MusicXML. Every measure is checked (beats vs time signature, range); suspicious measures are listed for checking against the page, never silently "fixed".
-- Export: MusicXML (full score, concert-pitch score, every part), MIDI (full and per part), WAV, MP3, ZIP package, chord chart, ChordPro, performance instructions, print/PDF.
+- Export: MusicXML (full score, concert-pitch score, every part), MIDI (full and per part), WAV, MP3, ZIP package, chord chart, ChordPro, performance instructions, print/PDF. **Export for FL Studio**: a type-1 MIDI package (named track per instrument, GM programs, drums on channel 10, tempo, time signature, section markers, pickup aligned to the bar grid) plus per-instrument MIDI files and a song map; Vietnamese guide [`docs/FL-STUDIO.md`](docs/FL-STUDIO.md).
 
 Not yet (planned, see `docs/ARCHITECTURE.md`): audio-to-notes transcription, studio-quality server audio rendering, engraved PDFs via MuseScore.
 

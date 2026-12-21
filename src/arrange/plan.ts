@@ -6,7 +6,7 @@ import { linesForPass, lyricLineInfo, withLines } from '../core/lyrics';
 
 export interface Span {
   id: string;
-  kind: 'intro' | 'pass' | 'ending';
+  kind: 'intro' | 'pass' | 'ending' | 'interlude' | 'bridge' | 'chorus' | 'spontaneous';
   label: string;
   pass: number;          // -1 for intro/ending
   phrase: number;        // phrase index within pass (-1 intro/ending)
@@ -16,6 +16,10 @@ export interface Span {
   isClimax?: boolean;
   firstOfPass?: boolean;
   lastOfPass?: boolean;
+  /** modern form: verse / pre-chorus / chorus half of a pass */
+  part?: 'verse' | 'pre' | 'chorus';
+  /** modern form: repetition number inside a bridge build or spontaneous loop */
+  rep?: number;
 }
 
 export interface Plan {
@@ -177,7 +181,7 @@ function introIntensity(style: StyleDef) {
   return style.id === 'band' || style.id === 'gospel' ? 2 : 1;
 }
 function endingIntensity(style: StyleDef) {
-  return style.id === 'gospel' ? 4 : style.id === 'band' ? 3 : style.simple ? 2 : style.id === 'acoustic' ? 1 : 2;
+  return style.id === 'gospel' ? 4 : style.id === 'band' ? 3 : style.simple ? 2 : style.id === 'acoustic' || style.form === 'modern' ? 1 : 2;
 }
 
 /** Melody-safe reharmonization according to the style's harmonic language. */
@@ -232,6 +236,9 @@ export function reharmonize(chords: ChordSymbol[], melody: Note[], style: StyleD
         count++;
         return;
       }
+    } else if (style.reharm === 'modern') {
+      const m = modernColor(c, next, r, melIn(c), melody, finalPass, fits);
+      if (m) { result.push(...m); count++; return; }
     } else if (style.reharm === 'cinematic' && finalPass) {
       // modal interchange: IV -> iv when the melody allows (no major 6th scale degree sounding)
       if (c.quality === 'maj' && r === 5 && mode === 'major' && next && rel(next) === 0 && fits(chordPcs({ root: c.root, quality: 'min' }), c)) q = 'min';
@@ -251,4 +258,30 @@ export function chordAtTime(chords: ChordSymbol[], t: number): ChordSymbol {
 
 export function parseTag(name: string) {
   return parseChordName(name);
+}
+
+/**
+ * Modern worship colors (melody-checked): I/IV add9 (IV maj7 when the melody
+ * sings its 7th), m7 on ii/iii/vi, Vsus4–V at cadences, and a gospel lift:
+ * the last beat of a long I before IV becomes I7 (V7/IV).
+ */
+function modernColor(c: ChordSymbol, next: ChordSymbol | undefined, r: number, mel: number[], melody: Note[], finalPass: boolean, fits: (pcs: number[], c: ChordSymbol, tens?: number[]) => boolean): ChordSymbol[] | null {
+  const arr = (x: Partial<ChordSymbol>): ChordSymbol => ({ ...c, ...x, source: 'arranger' });
+  let q: ChordQuality = c.quality;
+  if (c.quality === 'maj' && r === 5) q = mel.includes(mod12(c.root + 11)) && fits(chordPcs({ root: c.root, quality: 'maj7' }), c) ? 'maj7' : fits(chordPcs({ root: c.root, quality: 'add9' }), c) ? 'add9' : 'maj';
+  else if (c.quality === 'maj' && r === 0 && fits(chordPcs({ root: c.root, quality: 'add9' }), c)) q = 'add9';
+  else if (c.quality === 'min' && (r === 9 || r === 2 || r === 4) && fits(chordPcs({ root: c.root, quality: 'min7' }), c)) q = 'min7';
+  const nextRel = next ? mod12(next.root - (c.root - r)) : -1;
+  // gospel lift into IV
+  if (c.quality === 'maj' && r === 0 && next && nextRel === 5 && next.quality !== 'min' && c.dur >= 2 - 1e-6) {
+    const lift: ChordSymbol = { start: c.start + c.dur - 1, dur: 1, root: c.root, quality: '7', source: 'arranger' };
+    const at = melody.filter((n) => n.start < lift.start + 1 - 1e-6 && n.start + n.dur > lift.start + 1e-6).map((n) => mod12(n.midi as number));
+    if (at.every((p) => chordPcs(lift).includes(p) || mod12(p - lift.root) === 2)) return [arr({ quality: q, dur: c.dur - 1 }), lift];
+  }
+  // Vsus4 – V at cadences into I
+  if ((c.quality === 'maj' || c.quality === '7') && r === 7 && c.dur >= 2 - 1e-6 && next && nextRel === 0 && (finalPass || c.dur >= 4 - 1e-6)) {
+    const first = arr({ dur: c.dur / 2, quality: 'sus4' });
+    if (fits(chordPcs(first), first)) return [first, { ...c, start: c.start + c.dur / 2, dur: c.dur / 2, source: 'arranger' }];
+  }
+  return q !== c.quality ? [arr({ quality: q })] : null;
 }

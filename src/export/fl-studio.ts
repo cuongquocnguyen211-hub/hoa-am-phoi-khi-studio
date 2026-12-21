@@ -21,6 +21,7 @@ import type { Score } from '../core/model';
 import { DRUM_MIDI, INSTRUMENTS } from '../arrange/instruments';
 import { en } from '../ui/i18n';
 import { safeName } from './exporters';
+import { productionLines } from '../arrange/production';
 
 export const FL_PPQ = 480;
 
@@ -145,5 +146,7 @@ export async function flStudioPackage(score: Score, translate: (s: string) => st
   // CRLF + BOM so Notepad on Windows shows the Vietnamese text correctly
   const text = '\ufeff' + flGuideLines(score, translate).map((l) => (l ? translate(l) : l)).join('\r\n') + '\r\n';
   zip.file(`${safeName(translate('HOW TO OPEN IN FL STUDIO'))}.txt`, text);
+  const mix = [translate('MIX SHEET (starting points, adjust by ear)'), '', ...productionLines(score, (s, v) => translate(en(s, v)))];
+  zip.file(`${safeName(translate('MIX SHEET'))}.txt`, '\ufeff' + mix.join('\r\n') + '\r\n');
   return zip.generateAsync({ type: 'blob' });
 }

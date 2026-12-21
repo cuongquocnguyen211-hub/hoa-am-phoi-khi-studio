@@ -1,7 +1,7 @@
 // Style definitions: each style has its own instrumentation, harmonic language,
 // texture and dramatic arc, so the versions are musically distinct.
 
-export type StyleId = 'simpleBand' | 'faithful' | 'acoustic' | 'band' | 'cinematic' | 'gospel' | 'classical' | 'worship';
+export type StyleId = 'modernWorship' | 'simpleBand' | 'faithful' | 'acoustic' | 'band' | 'cinematic' | 'gospel' | 'classical' | 'worship';
 
 export interface StyleDef {
   id: StyleId;
@@ -16,14 +16,25 @@ export interface StyleDef {
   entry: Record<string, number>;
   pianoFeel: 'block' | 'arpeggio' | 'pulse' | 'gospel' | 'alberti';
   drumFeel: 'none' | 'light' | 'pop' | 'gospel' | 'cinematic';
-  reharm: 'none' | 'color' | 'gospel' | 'classical' | 'cinematic';
+  reharm: 'none' | 'color' | 'gospel' | 'classical' | 'cinematic' | 'modern';
   swing: boolean;
   endingTag: string[];      // roman progression for the ending (relative chords)
   /** easy parts for volunteer church musicians: patterns stay simple at every intensity, plain-language cues on every part */
   simple?: boolean;
+  /** 'modern': song form with interlude, bridge build, final chorus and spontaneous section (src/arrange/modern-worship.ts) */
+  form?: 'modern';
 }
 
 export const STYLES: Record<StyleId, StyleDef> = {
+  modernWorship: {
+    id: 'modernWorship', name: 'Modern Worship',
+    summary: 'International contemporary worship sound: atmospheric pads and ambient guitars, gospel-colored keys and choir, an anthem chorus the whole church can sing, a bridge that builds, spontaneous worship over a loop and a quiet pad ending.',
+    harmony: 'Add9, sus and maj7 colors, m7 on the minor chords, Vsus4–V at cadences, a gospel lift (I7) into IV and a tonic pedal under the first bridge build; every change is checked against the sung melody.',
+    texture: 'Layered dynamics: pad and ambient keys alone, the band joins in the chorus, groove in verse 2, a breakdown so the church sings, the bridge builds step by step to the anthem final chorus, then spontaneous worship and a pad ending.',
+    defaultInstruments: ['leadVocal', 'backingVocals', 'piano', 'electricPiano', 'synthPad', 'atmosphere', 'acousticGuitar', 'electricGuitar', 'leadGuitar', 'bass', 'drums', 'percussion', 'strings'],
+    arcs: { 1: [[2, 4]], 2: [[1, 3], [2, 4]], 3: [[1, 3], [3, 4], [2, 4]] }, entry: { drums: 2, bass: 2, acousticGuitar: 2, rhythmGuitar: 4, strings: 3, percussion: 3, electronicDrums: 2 },
+    pianoFeel: 'pulse', drumFeel: 'pop', reharm: 'modern', swing: false, endingTag: ['IV', 'I'], form: 'modern',
+  },
   simpleBand: {
     id: 'simpleBand', name: 'Simple Worship Band', summary: 'Easy, clear parts for a church band (vocal, keys, acoustic & electric guitar, bass, drums, pad). Every part says in plain words where to play softly, build, and play strong.',
     harmony: 'The original chords exactly (no reharmonization), so the band and the congregation stay together.', texture: 'Soft start with keys and pad, guitars and bass join, drums carry the build, everyone plays strong at the climax, quiet ending.',

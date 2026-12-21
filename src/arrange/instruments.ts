@@ -68,6 +68,18 @@ export const INSTRUMENTS: Record<string, InstrumentDef> = {
     description: 'Solemn chorale weight and powerful climaxes.', technique: 'Legato tonguing between slide positions; sustained chorale playing.' },
   synthPad: { id: 'synthPad', name: 'Synth Pad', family: 'synth', full: [36, 96], comfortable: [48, 84], transpose: 0, clefs: ['treble', 'bass'], gmProgram: 89, roles: ['pad', 'color'], polyphonic: true,
     description: 'Ambient atmosphere filling space without rhythmic clutter.', technique: 'Slow attack/long release; sustain through chord changes where voicings share tones.' },
+  electricPiano: { id: 'electricPiano', name: 'Electric Piano', family: 'keyboard', full: [28, 103], comfortable: [43, 84], transpose: 0, clefs: ['treble', 'bass'], gmProgram: 4, roles: ['harmony', 'pad', 'rhythm', 'color'], polyphonic: true,
+    description: 'Warm Rhodes-type electric piano: soft syncopated comping and rich 7th/9th colors, the gospel and soul warmth of modern worship.', technique: 'Light touch, sustain pedal half-down; slight tremolo or chorus; voice 7ths and 9ths in the middle register, never above the vocal.' },
+  synthBass: { id: 'synthBass', name: 'Synth Bass', family: 'bass', full: [24, 60], comfortable: [28, 50], transpose: 12, clefs: ['bass'], gmProgram: 38, roles: ['bass'],
+    description: 'Deep sub-bass foundation for atmospheric verses, builds and spontaneous sections.', technique: 'Mono, long release; whole-note subs in quiet sections, tight 8th-note pulse in builds; leave space for the kick drum.' },
+  leadGuitar: { id: 'leadGuitar', name: 'Lead Guitar', family: 'guitar', full: [40, 88], comfortable: [52, 86], transpose: 12, clefs: ['treble8vb'], gmProgram: 29, roles: ['melody', 'counter', 'color'],
+    description: 'Singing melodic hook in the intro and interlude, soaring high lines over the final chorus.', technique: 'Light overdrive, quarter-note delay and long reverb; bend and slide into long notes; stay above the vocal range or play only between sung phrases.' },
+  rhythmGuitar: { id: 'rhythmGuitar', name: 'Rhythm Guitar', family: 'guitar', full: [40, 84], comfortable: [40, 72], transpose: 12, clefs: ['treble8vb'], gmProgram: 29, roles: ['rhythm', 'harmony'], polyphonic: true,
+    description: 'Driving electric rhythm (8th-note root–fifth dyads) that adds weight and energy to choruses and the bridge build.', technique: 'Crunch tone; palm-mute 8ths when marked, open and ringing at the climax; lock with the kick drum and the bass.' },
+  electronicDrums: { id: 'electronicDrums', name: 'Electronic Drums', family: 'drums', full: [35, 81], comfortable: [35, 81], transpose: 0, clefs: ['percussion'], gmProgram: 0, roles: ['groove'],
+    description: 'Electronic loop (16th-note hi-hats, sub kick, claps) that gives pulse to quiet sections and modern drive to builds.', technique: 'Play from a pad or sample player locked to the click; keep it quieter than the acoustic kit when both play.' },
+  atmosphere: { id: 'atmosphere', name: 'Atmospheric Swells', family: 'synth', full: [24, 108], comfortable: [48, 96], transpose: 0, clefs: ['treble', 'bass'], gmProgram: 94, roles: ['pad', 'color'], polyphonic: true,
+    description: 'Shimmer textures and rising swells that open space in the intro, lift into big sections and hold the room in spontaneous worship.', technique: 'Very slow attack, long release, shimmer reverb; ride the volume (swell) into each lift; no rhythmic movement.' },
   leadVocal: { id: 'leadVocal', name: 'Lead Vocal', family: 'voice', full: [48, 79], comfortable: [53, 74], transpose: 0, clefs: ['treble'], gmProgram: 52, roles: ['melody'], breath: true,
     description: 'Carries the melody and text.', technique: 'Phrase with the text; breathe at rests and commas.' },
   backingVocals: { id: 'backingVocals', name: 'Backing Vocals', family: 'voice', full: [48, 79], comfortable: [55, 74], transpose: 0, clefs: ['treble'], gmProgram: 53, roles: ['harmony'], breath: true,
@@ -106,10 +118,10 @@ export type SkillLevel = (typeof SKILL_LEVELS)[number];
 
 /** GM drum key numbers */
 export const DRUM_MIDI: Record<string, number> = {
-  kick: 36, snare: 38, rim: 37, hihat: 42, openhat: 46, ride: 51, crash: 49, tomHi: 50, tomMid: 47, tomLow: 43, shaker: 70, tambourine: 54,
+  kick: 36, snare: 38, rim: 37, hihat: 42, openhat: 46, ride: 51, crash: 49, tomHi: 50, tomMid: 47, tomLow: 43, shaker: 70, tambourine: 54, clap: 39,
 };
 /** display positions for the percussion staff (step, octave) */
 export const DRUM_DISPLAY: Record<string, [string, number, string?]> = {
   kick: ['F', 4], snare: ['C', 5], rim: ['C', 5, 'x'], hihat: ['G', 5, 'x'], openhat: ['G', 5, 'circle-x'], ride: ['F', 5, 'x'],
-  crash: ['A', 5, 'x'], tomHi: ['E', 5], tomMid: ['D', 5], tomLow: ['A', 4], shaker: ['B', 5, 'x'], tambourine: ['B', 4, 'x'],
+  crash: ['A', 5, 'x'], tomHi: ['E', 5], tomMid: ['D', 5], tomLow: ['A', 4], shaker: ['B', 5, 'x'], tambourine: ['B', 4, 'x'], clap: ['D', 5, 'x'],
 };

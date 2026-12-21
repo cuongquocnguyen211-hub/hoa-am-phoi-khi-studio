@@ -12,11 +12,13 @@ export function ArrangeView({ analysis, arrangements, activeId, onGenerate, onSe
   analysis: Analysis | null; arrangements: Arrangement[]; activeId?: string; busy: boolean;
   onGenerate: (o: ArrangeOptions, name: string) => void; onSelect: (id: string) => void; onDelete: (id: string) => void;
 }) {
-  const [style, setStyle] = useState<StyleId>('worship');
+  const [style, setStyle] = useState<StyleId>('modernWorship');
   const [picked, setPicked] = useState<InstrumentChoice[] | null>(null);
   const [passes, setPasses] = useState(3);
   const [intro, setIntro] = useState(true);
   const [ending, setEnding] = useState(true);
+  const [bridge, setBridge] = useState(true);
+  const [spontaneous, setSpontaneous] = useState(true);
   const [addId, setAddId] = useState('flute');
   const recs = useMemo(() => (analysis ? recommendInstruments(analysis, style) : []), [analysis, style]);
   const chosen: InstrumentChoice[] = picked ?? recs.map((r) => ({ instrumentId: r.instrumentId, skill: 'intermediate' as SkillLevel }));
@@ -68,9 +70,11 @@ export function ArrangeView({ analysis, arrangements, activeId, onGenerate, onSe
           <label>{t('Verses / passes')} <select value={passes} onChange={(e) => setPasses(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
           <label className="check"><input type="checkbox" checked={intro} onChange={(e) => setIntro(e.target.checked)} /> {t('Instrumental intro')}</label>
           <label className="check"><input type="checkbox" checked={ending} onChange={(e) => setEnding(e.target.checked)} /> {t('Ending tag')}</label>
+          {st.form === 'modern' && <label className="check"><input type="checkbox" checked={bridge} onChange={(e) => setBridge(e.target.checked)} /> {t('Bridge build + final chorus')}</label>}
+          {st.form === 'modern' && <label className="check"><input type="checkbox" checked={spontaneous} onChange={(e) => setSpontaneous(e.target.checked)} /> {t('Spontaneous worship section')}</label>}
         </div>
         <p className="muted small">{t('Each verse gets its own intensity so the arrangement builds (e.g. worship: soft verse 1 → band verse 2 → breakdown and full final lift).')}</p>
-        <button className="btn primary big" disabled={busy || !chosen.length} onClick={() => onGenerate({ style, instruments: chosen, passes, intro, ending }, `${st.name} (${chosen.length} part(s))`)}>
+        <button className="btn primary big" disabled={busy || !chosen.length} onClick={() => onGenerate({ style, instruments: chosen, passes, intro, ending, bridge, spontaneous }, `${st.name} (${chosen.length} part(s))`)}>
           {busy ? t('Arranging…') : t('Generate arrangement & parts')}
         </button>
       </Card>

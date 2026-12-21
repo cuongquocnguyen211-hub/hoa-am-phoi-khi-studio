@@ -28,7 +28,7 @@ export interface LyricSyl { text: string; syllabic: 'single' | 'begin' | 'middle
 export interface LyricLineInfo { verse: number; lang: 'vi' | 'en' | 'other' }
 
 export type Articulation = 'staccato' | 'accent' | 'tenuto' | 'marcato' | 'fermata' | 'breath';
-export type DrumSound = 'kick' | 'snare' | 'rim' | 'hihat' | 'openhat' | 'ride' | 'crash' | 'tomHi' | 'tomMid' | 'tomLow' | 'shaker' | 'tambourine';
+export type DrumSound = 'kick' | 'snare' | 'rim' | 'hihat' | 'openhat' | 'ride' | 'crash' | 'tomHi' | 'tomMid' | 'tomLow' | 'shaker' | 'tambourine' | 'clap';
 
 export interface Dynamic { start: number; mark: 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff'; staff?: number }
 export interface Hairpin { start: number; end: number; type: 'crescendo' | 'diminuendo' }

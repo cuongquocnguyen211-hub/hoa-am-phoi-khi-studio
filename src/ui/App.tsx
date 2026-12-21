@@ -15,16 +15,22 @@ import { AnalysisView, EmotionView, QCView, TimelineView } from './AnalysisViews
 import { ArrangeView } from './ArrangeView';
 import { ScoreTab } from './ScoreTab';
 import { ExportView, MixerView } from './MixerExport';
-import { ProjectHome } from './ProjectHome';
+import { ProjectHome, type QuickState } from './ProjectHome';
+import { BandView } from './BandView';
+import { LyricsView } from './LyricsView';
+import { quickBandOptions } from '../arrange/quick';
+import { STYLES } from '../arrange/styles';
+import { getOmrUrl, recognizeSheet, canRecognize } from '../omr/client';
+import { getAudioUrl, transcribeAudio } from '../audio/client';
 import { SettingsView } from './SettingsView';
 import { Badge, Empty, fmtTime } from './common';
 
-type Tab = 'home' | 'analysis' | 'emotion' | 'arrange' | 'score' | 'timeline' | 'mixer' | 'qc' | 'export' | 'settings';
+type Tab = 'home' | 'band' | 'lyrics' | 'analysis' | 'emotion' | 'arrange' | 'score' | 'timeline' | 'mixer' | 'qc' | 'export' | 'settings';
 const TABS: [Tab, string, string][] = [
-  ['home', 'Project', '♪'], ['analysis', 'Analysis', '𝄞'], ['emotion', 'Emotion', '♡'], ['arrange', 'Arrange', '✎'], ['score', 'Score & Parts', '𝄢'],
+  ['home', 'Project', '♪'], ['band', 'Worship band', '♬'], ['lyrics', 'Lyrics', '✍'], ['analysis', 'Analysis', '𝄞'], ['emotion', 'Emotion', '♡'], ['arrange', 'Arrange', '✎'], ['score', 'Score & Parts', '𝄢'],
   ['timeline', 'Timeline', '▤'], ['mixer', 'Mixer', '≡'], ['qc', 'Quality', '✓'], ['export', 'Export', '⇩'], ['settings', 'Settings', '⚙'],
 ];
-const MOBILE_TABS: Tab[] = ['home', 'analysis', 'arrange', 'score', 'mixer'];
+const MOBILE_TABS: Tab[] = ['home', 'band', 'lyrics', 'score', 'mixer'];
 
 function useMobile() {
   const q = '(max-width: 820px)';
@@ -153,7 +159,7 @@ export function App() {
   // ---------- mutations ----------
   const persist = async (p: Project) => { const saved = await saveProject({ ...p }); setProject({ ...saved }); refreshList(); };
 
-  const openProject = async (id: string) => { const p = await getProject(id); if (p) { stop(); setProject(p); setTab(p.source ? (p.arrangements.length ? 'score' : 'analysis') : 'home'); } };
+  const openProject = async (id: string) => { const p = await getProject(id); if (p) { stop(); setProject(p); const a = p.arrangements.find((x) => x.id === p.activeArrangementId) ?? p.arrangements[p.arrangements.length - 1]; setTab(p.source ? (a ? (a.options.style === 'simpleBand' ? 'band' : 'score') : 'analysis') : 'home'); } };
 
   const createProject = async (withDemo = false) => {
     const p = newProject(withDemo ? 'Amazing Grace (demo)' : 'New project');
@@ -192,7 +198,75 @@ export function App() {
     if (newSource) setTab('analysis');
   };
 
-  const generate = (opts: ArrangeOptions, name: string) => {
+  const [quick, setQuick] = useState<QuickState | null>(null);
+  const getFile = async (f: FileMeta) => (project ? ((await getBlob(`${project.id}/${f.id}`)) ?? (await fetchRemoteFile(project, f.id)) ?? null) : null);
+
+  /** Build an arrangement from a project's source (no state changes). */
+  const makeArrangement = (p: Project, opts: ArrangeOptions, name: string): Arrangement => {
+    const src = p.source!.score;
+    const res = arrange(cloneScore(src), analyzeScore(cloneScore(src)), opts);
+    return { id: uid(), name, options: opts, score: res.score, notes: res.notes, createdAt: Date.now(), updatedAt: Date.now() };
+  };
+  const quickName = (o: ArrangeOptions) => `${STYLES[o.style].name} (${o.instruments.length} part(s))`;
+
+  /** Drop a PDF (or MusicXML/MIDI/recording): read the notes, arrange for the worship band, open the band page. */
+  const quickArrange = async (file: File) => {
+    if (!project) return;
+    const p: Project = { ...project, files: [...project.files] };
+    try {
+      setQuick({ step: 'upload', file: file.name });
+      const meta = await addFile(p, file, file.name);
+      let ok = false;
+      if (meta.kind === 'pdf' || meta.kind === 'image') {
+        if (!getOmrUrl()) throw new Error(t('Reading notes from PDF or photos needs the free sheet-music reading server. Set it up once in Settings.'));
+        if (!canRecognize(file.name)) throw new Error(t('This picture format cannot be read. Save the photo as JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible) and upload it again.'));
+        setQuick({ step: 'read', file: file.name, started: Date.now() });
+        const r = await recognizeSheet(file, file.name);
+        const blob = new Blob([r.musicxml], { type: 'application/vnd.recordare.musicxml+xml' });
+        const m2 = await addFile(p, blob, `${file.name.replace(/\.[^.]+$/, '')} (OMR).musicxml`);
+        ok = await setSourceFromFile(p, m2, blob);
+      } else if (meta.kind === 'audio' || meta.kind === 'recording') {
+        if (!getAudioUrl()) throw new Error(t('Transcribing recordings needs the free audio transcription server. Set it up once in Settings.'));
+        setQuick({ step: 'read', file: file.name, started: Date.now() });
+        const r = await transcribeAudio(file, file.name, p.title !== 'New project' ? p.title : file.name.replace(/\.[^.]+$/, ''));
+        const blob = new Blob([r.musicxml], { type: 'application/vnd.recordare.musicxml+xml' });
+        const m2 = await addFile(p, blob, `${file.name.replace(/\.[^.]+$/, '')} (${t('from audio')}).musicxml`);
+        ok = await setSourceFromFile(p, m2, blob);
+      } else if (meta.kind === 'musicxml' || meta.kind === 'midi') ok = await setSourceFromFile(p, meta, file);
+      else throw new Error(t('Use a PDF, a photo (JPG/PNG), MusicXML, MIDI or a recording.'));
+      if (!ok || !p.source) { await persist(p); setQuick(null); return; }
+      if (p.title === 'New project') p.title = file.name.replace(/\.[^.]+$/, '');
+      setQuick({ step: 'arrange', file: file.name });
+      await new Promise((r) => setTimeout(r, 30));
+      const opts = quickBandOptions(p.source.score);
+      const a = makeArrangement(p, opts, quickName(opts));
+      await persist({ ...p, arrangements: [...p.arrangements, a], activeArrangementId: a.id });
+      setPlayTarget('arr');
+      setQuick(null);
+      setTab('band');
+      flash(t('Arrangement ready: {p} parts, {m} measures.', { p: a.score.parts.length, m: a.score.measures.length }));
+    } catch (e) {
+      console.error(e);
+      const m = (e as Error).message;
+      await persist(p);
+      setQuick({ step: 'error', file: file.name, error: m === 'UNREACHABLE' ? t('Could not reach the sheet-music reading server. If it has not been used for a while it may be waking up: wait a minute and try again.') : m });
+    }
+  };
+
+  const arrangeBandNow = () => { if (source) generate(quickBandOptions(source), quickName(quickBandOptions(source)), 'band'); };
+  /** Re-run the active arrangement with the same settings (after correcting notes or lyrics in the source). */
+  const rearrange = async () => {
+    if (!project || !source || !active) return;
+    setBusy(true);
+    try {
+      const a = makeArrangement(project, active.options, active.name);
+      await persist({ ...project, arrangements: project.arrangements.map((x) => (x.id === active.id ? { ...a, id: active.id, createdAt: active.createdAt } : x)) });
+      flash(t('Arrangement updated with the corrected notes and lyrics.'));
+      setTab('band');
+    } catch (e) { flash(t('Arranging failed: {e}', { e: (e as Error).message })); } finally { setBusy(false); }
+  };
+
+  const generate = (opts: ArrangeOptions, name: string, goTo: Tab = 'score') => {
     if (!project || !source || !analysis) return;
     setBusy(true);
     setTimeout(async () => {
@@ -201,7 +275,7 @@ export function App() {
         const a: Arrangement = { id: uid(), name, options: opts, score: res.score, notes: res.notes, createdAt: Date.now(), updatedAt: Date.now() };
         await persist({ ...project, arrangements: [...project.arrangements, a], activeArrangementId: a.id });
         setPlayTarget('arr');
-        setTab('score');
+        setTab(goTo);
         flash(t('Arrangement ready: {p} parts, {m} measures.', { p: res.score.parts.length, m: res.score.measures.length }));
       } catch (e) { console.error(e); flash(t('Arranging failed: {e}', { e: (e as Error).message })); } finally { setBusy(false); }
     }, 30);
@@ -262,7 +336,7 @@ export function App() {
   const isSettingsOnly = project.id === '__settings';
   const view = (() => {
     switch (tab) {
-      case 'home': return <ProjectHome project={project} sourceError={sourceError} onUpload={onUpload} onRename={(t) => persist({ ...project, title: t })}
+      case 'home': return <ProjectHome project={project} quick={quick} onQuick={quickArrange} onQuickDismiss={() => setQuick(null)} onOpenBand={() => setTab('band')} sourceError={sourceError} onUpload={onUpload} onRename={(t) => persist({ ...project, title: t })}
         onSetTempo={(bpm) => source && persist({ ...project, source: { ...project.source!, score: { ...source, tempo: bpm, importWarnings: source.importWarnings.filter((w) => !w.startsWith('No tempo')) } } })}
         onUseAsSource={async (f) => { const p = { ...project }; if (await setSourceFromFile(p, f)) { await persist(p); setTab('analysis'); } }}
         onOpenSettings={() => setTab('settings')}
@@ -289,12 +363,16 @@ export function App() {
           }
         }}
         onDeleteFile={(f) => persist({ ...project, files: project.files.filter((x) => x.id !== f.id), source: project.source?.fileId === f.id ? undefined : project.source })} />;
+      case 'band': return <BandView score={arrScore} hasSource={!!source} busy={busy} onArrangeNow={arrangeBandNow} onRearrange={active && source ? rearrange : null} onOpenLyrics={() => setTab('lyrics')} />;
+      case 'lyrics': return <LyricsView source={source} files={project.files} sourceFileName={project.source?.fileName} getFile={getFile}
+        onSave={async (s) => { await persist({ ...project, source: { ...project.source!, score: s } }); }} onApply={active && source ? rearrange : null} />;
       case 'analysis': return <AnalysisView analysis={analysis} score={source} />;
       case 'emotion': return <EmotionView analysis={analysis} />;
       case 'arrange': return <ArrangeView analysis={analysis} arrangements={project.arrangements} activeId={active?.id} busy={busy} onGenerate={generate}
         onSelect={(id) => { persist({ ...project, activeArrangementId: id }); setTab('score'); }}
         onDelete={(id) => persist({ ...project, arrangements: project.arrangements.filter((a) => a.id !== id), activeArrangementId: project.activeArrangementId === id ? undefined : project.activeArrangementId })} />;
-      case 'score': return <ScoreTab score={arrScore} positionQ={playTarget === 'arr' ? pos : null} onChange={(s) => editArrangement(s)} mobile={mobile} />;
+      case 'score': return <ScoreTab score={arrScore} positionQ={playTarget === 'arr' ? pos : null} onChange={(s) => editArrangement(s)} mobile={mobile}
+        source={source} onSourceChange={(s) => persist({ ...project, source: { ...project.source!, score: s } })} onRearrange={active && source ? rearrange : null} />;
       case 'timeline': return <TimelineView score={arrScore} />;
       case 'mixer': return <MixerView score={playScore} mix={mix} onMix={onMix} realistic={realistic} setRealistic={setRealistic} fontStatus={fontStatus} />;
       case 'qc': return <QCView issues={qc} onFix={(i) => { if (!arrScore) return; const s = cloneScore(arrScore); const n = fixRanges(s, i.partId); editArrangement(s); flash(t('{n} note(s) moved into range.', { n })); }} />;
@@ -332,7 +410,7 @@ export function App() {
       </main>
       {mobile && !isSettingsOnly && (
         <nav className="tabbar">
-          {MOBILE_TABS.map((tb) => { const d = TABS.find((x) => x[0] === tb)!; return <button key={tb} className={tab === tb ? 'on' : ''} onClick={() => { setTab(tb); setMoreOpen(false); }}><span className="ic">{d[2]}</span><span>{t(d[1] === 'Score & Parts' ? 'Score' : d[1])}</span></button>; })}
+          {MOBILE_TABS.map((tb) => { const d = TABS.find((x) => x[0] === tb)!; return <button key={tb} className={tab === tb ? 'on' : ''} onClick={() => { setTab(tb); setMoreOpen(false); }}><span className="ic">{d[2]}</span><span>{t(d[1] === 'Score & Parts' ? 'Score' : d[1] === 'Worship band' ? 'Band' : d[1])}</span></button>; })}
           <button className={moreOpen || !MOBILE_TABS.includes(tab) ? 'on' : ''} onClick={() => setMoreOpen(!moreOpen)}><span className="ic">⋯</span><span>{t('More')}</span></button>
         </nav>
       )}

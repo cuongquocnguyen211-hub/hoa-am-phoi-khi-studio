@@ -6,6 +6,7 @@ import { INSTRUMENTS, fitRange, type SkillLevel } from './instruments';
 import { STYLES, type StyleDef, type StyleId } from './styles';
 import { buildPlan, chordAtTime, type Plan, type Span } from './plan';
 import { bassNote, guitarVoicing, voiceChord } from './voicing';
+import { hasLyrics, lyricFields } from '../core/lyrics';
 import { harmonizeSATB, SATB_RANGES, type SATBEvent, type Voicing } from './satb';
 
 export interface InstrumentChoice { instrumentId: string; skill: SkillLevel; name?: string }
@@ -60,7 +61,9 @@ const push = (p: Part, n: Note) => { if (n.dur > 1e-3) p.notes.push(n); };
 // ------------------------------------------------------------------ melody
 function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyrics: boolean) {
   const inst = INSTRUMENTS[part.instrumentId];
-  const notes = melIn(ctx, span.start, span.end, src);
+  // the pickup into verse 1 sounds during the end of the intro: the singer must still get it
+  const from = src === ctx.plan.melody && span.kind === 'pass' && span.pass === 0 && span.firstOfPass ? 0 : span.start;
+  const notes = melIn(ctx, from, span.end, src);
   if (!notes.length) return;
   // choose one octave shift for the whole phrase (keeps contour intact)
   const lo = Math.min(...notes.map((n) => n.midi as number));
@@ -71,7 +74,7 @@ function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyrics: bo
     const bad = Math.max(0, inst.comfortable[0] - (lo + sh)) + Math.max(0, hi + sh - inst.comfortable[1]);
     if (bad < bestBad || (bad === bestBad && Math.abs(sh) < Math.abs(best))) { bestBad = bad; best = sh; }
   }
-  for (const n of notes) push(part, { start: n.start, dur: Math.min(n.dur, span.end - n.start), midi: (n.midi as number) + best, lyric: keepLyrics ? n.lyric : undefined, lyricSyllabic: keepLyrics ? n.lyricSyllabic : undefined, artic: n.artic, staff: 1 });
+  for (const n of notes) push(part, { start: n.start, dur: Math.min(n.dur, span.end - n.start), midi: (n.midi as number) + best, ...(keepLyrics ? lyricFields(n) : {}), artic: n.artic, staff: 1 });
 }
 
 // ------------------------------------------------------------------ countermelody
@@ -484,9 +487,9 @@ function satbFor(ctx: Ctx, pass: number, extraEvents?: SATBEvent[]): { events: S
     const s = (n.midi as number) + shift;
     const isChordTone = chordPcs(chord).includes(mod12(s));
     const chordChanged = !prev || prev.chord.start !== chord.start;
-    const shortMelisma = n.dur < ctx.beatLen - 1e-6 && !n.lyric && prev && !chordChanged;
+    const shortMelisma = n.dur < ctx.beatLen - 1e-6 && !hasLyrics(n) && prev && !chordChanged;
     if (shortMelisma) { prev.dur = n.start + n.dur - prev.start; return; }
-    events.push({ start: n.start, dur: n.dur, chord, s, lyric: n.lyric, syll: n.lyricSyllabic, nct: !isChordTone });
+    events.push({ start: n.start, dur: n.dur, chord, s, lyric: n.lyric, syll: n.lyricSyllabic, nct: !isChordTone, src: n });
   });
   // non-chord tones on weak beats keep the previous lower voices
   const voicings = harmonizeSATB(events, ctx.tonic);
@@ -508,7 +511,7 @@ function genChoirVoice(ctx: Ctx, part: Part, span: Span, voice: 'S' | 'A' | 'T' 
     if (e.start < span.start - 1e-6 || e.start >= span.end - 1e-6) return;
     const v = voicings[i];
     const m = voice === 'A' ? v.a : voice === 'T' ? v.t : v.b;
-    push(part, { start: e.start, dur: Math.min(e.dur, span.end - e.start), midi: m, lyric: e.lyric, lyricSyllabic: e.syll });
+    push(part, { start: e.start, dur: Math.min(e.dur, span.end - e.start), midi: m, ...(e.src ? lyricFields(e.src) : { lyric: e.lyric, lyricSyllabic: e.syll }) });
   });
 }
 
@@ -541,7 +544,7 @@ function genBackingVocals(ctx: Ctx, part: Part, span: Span) {
     let h = -1;
     for (let d = 3; d <= 9; d++) if (chordPcs(c).includes(mod12(m - d))) { h = m - d; break; }
     if (h < 0) h = diatonicStep(m, -2, ctx.tonic, ctx.mode);
-    push(part, { start: n.start, dur: n.dur, midi: fitRange(h, INSTRUMENTS.backingVocals.comfortable), lyric: n.lyric, lyricSyllabic: n.lyricSyllabic });
+    push(part, { start: n.start, dur: n.dur, midi: fitRange(h, INSTRUMENTS.backingVocals.comfortable), ...lyricFields(n) });
   }
 }
 
@@ -670,7 +673,8 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
       const r = roles.get(p.id)!;
       p.roleBySection![span.id] = ROLE_LABEL[r.role] ?? r.role;
       const inst = INSTRUMENTS[p.instrumentId];
-      const I = span.intensity;
+      // simple style: dynamics still follow the full intensity, but the patterns stay easy to play
+      const I = style.simple ? Math.min(span.intensity, 4) : span.intensity;
       switch (r.role) {
         case 'solo': genMelody(ctx, p, span, plan.introMelody, false); if (p.instrumentId === 'piano') genPiano(ctx, p, span, 1, false, []); break;
         case 'melody':
@@ -691,7 +695,7 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
         case 'brasspad': genPad(ctx, p, span, 1, [inst.comfortable[0] + 3, inst.comfortable[1] - 5], false, true); break;
         case 'brassbass': genBass(ctx, p, span, 2, [inst.comfortable[0], inst.comfortable[0] + 14]); break;
         case 'guitar': genGuitar(ctx, p, span, I); break;
-        case 'eguitar': genElectricGuitar(ctx, p, span, I); break;
+        case 'eguitar': genElectricGuitar(ctx, p, span, style.simple ? Math.min(I, 3) : I); break;
         case 'bass': genBass(ctx, p, span, p.instrumentId === 'cello' || p.instrumentId === 'contrabass' ? Math.min(I, 3) : I, p.instrumentId === 'cello' ? [36, 55] : p.instrumentId === 'contrabass' ? [28, 50] : [28, 52]); break;
         case 'groove': genDrums(ctx, p, span, I, nextIntensity, false, span.kind === 'ending'); break;
         case 'swell': genDrums(ctx, p, span, I, nextIntensity, true, false); break;
@@ -744,11 +748,13 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
     if (INSTRUMENTS[p.instrumentId].breath) insertBreaths(p, ctx.barLen * 4);
   });
 
+  if (style.simple || style.id === 'worship') addMoodCues(parts, plan, style);
+
   const sections: Section[] = plan.spans.map((s, i) => {
     const mFrom = plan.measures.findIndex((m) => m.start >= s.start - 1e-6 || m.start + m.length > s.start + 1e-6);
     let mTo = mFrom;
     plan.measures.forEach((m, k) => { if (m.start < s.end - 1e-6) mTo = k; });
-    return { id: s.id, label: s.label, start: s.start, end: s.end, measureFrom: Math.max(0, mFrom), measureTo: mTo, intensity: s.intensity, rehearsal: rehearsalLetter(i) };
+    return { id: s.id, label: s.label, start: s.start, end: s.end, measureFrom: Math.max(0, mFrom), measureTo: mTo, intensity: s.intensity, rehearsal: rehearsalLetter(i), climax: s.isClimax || undefined };
   });
 
   notes.push(`${style.name} style: ${style.summary}`);
@@ -764,6 +770,49 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
     tempo: source.tempo, measures: plan.measures, chords: plan.chords, parts, sections, length: plan.length, importWarnings: [],
   };
   return { score, plan, notes };
+}
+
+/** Mood word for an intensity level, as printed on the parts (translated at display time). */
+export function moodOf(span: { intensity: number; isClimax?: boolean; kind: string }): string {
+  if (span.kind === 'ending') return 'ENDING';
+  if (span.isClimax) return 'CLIMAX';
+  return ['STILL', 'STILL', 'GENTLE', 'BUILD', 'STRONG', 'CLIMAX'][Math.max(1, Math.min(5, span.intensity))];
+}
+
+/** What a player does in a section, in plain words for musicians who don't read theory. */
+export function plainAction(instrumentId: string, role: string, intensity: number, kind: string): string {
+  const I = intensity;
+  if (role === 'tacet') return 'rest';
+  if (kind === 'ending') return instrumentId === 'drums' ? 'last hit with the band, then let it ring' : 'play the last chords slowly, hold the final note';
+  switch (instrumentId) {
+    case 'drums': return role === 'cymbal swell' ? 'cymbal swell with mallets only' : I <= 3 ? 'simple beat, light hi-hat' : I === 4 ? 'full beat, a fill into the next section' : 'full beat, crash on beat 1';
+    case 'bass': return I <= 2 ? 'long root notes' : I === 3 ? 'root and fifth, half notes' : 'steady quarter notes, strong';
+    case 'piano': case 'organ': return I <= 1 ? 'soft long chords' : I === 2 ? 'gentle flowing left hand' : I === 3 ? 'chords on every beat' : 'strong chords with both hands';
+    case 'acousticGuitar': return I <= 2 ? 'soft fingerpicking' : I === 3 ? 'strum on every beat' : 'full strumming';
+    case 'electricGuitar': return I <= 3 ? 'long soft notes, volume swells' : 'long notes, more volume';
+    case 'synthPad': case 'strings': return I <= 2 ? 'soft pad, hold the chords' : 'fuller pad, hold the chords';
+    case 'leadVocal': return I <= 2 ? 'sing gently, let the words speak' : I === 3 ? 'warm, growing voice' : I === 4 ? 'strong and confident' : 'full voice';
+    default: return I <= 2 ? 'play softly' : I === 3 ? 'grow a little' : 'play strong';
+  }
+}
+
+function addMoodCues(parts: Part[], plan: Plan, style: StyleDef) {
+  for (const p of parts) {
+    let last = '';
+    plan.spans.forEach((span) => {
+      const role = p.roleBySection?.[span.id] ?? 'tacet';
+      if (role === 'tacet') { last = ''; return; }
+      const first = p.notes.find((n) => n.start >= span.start - 1e-6 && n.start < span.end - 1e-6);
+      if (!first) return;
+      const cue = `${moodOf(span)} – ${plainAction(p.instrumentId, role, style.simple ? Math.min(span.intensity, 5) : span.intensity, span.kind)}`;
+      if (cue === last) return;
+      last = cue;
+      // the plain cue replaces the technical entrance label at the same spot
+      p.texts = p.texts.filter((x) => !(Math.abs(x.start - first.start) < 1e-6 && x.text !== 'fill'));
+      p.texts.push({ start: first.start, text: cue });
+    });
+    p.texts.sort((a, b) => a.start - b.start);
+  }
 }
 
 function rehearsalLetter(i: number) {

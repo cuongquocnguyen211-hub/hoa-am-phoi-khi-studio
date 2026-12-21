@@ -29,7 +29,7 @@ export default defineConfig({
       } as any,
       workbox: {
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,mjs,css,html,png,svg,woff2}'],
         navigateFallback: 'index.html',
         runtimeCaching: [
           { urlPattern: /^https:\/\/gleitz\.github\.io\/midi-js-soundfonts\//, handler: 'CacheFirst', options: { cacheName: 'soundfonts', expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [0, 200] } } },

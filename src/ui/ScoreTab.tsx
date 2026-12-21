@@ -9,7 +9,15 @@ import { Card, Empty } from './common';
 
 const DURS: [number, string][] = [[4, 'whole'], [3, 'dotted half'], [2, 'half'], [1.5, 'dotted quarter'], [1, 'quarter'], [0.75, 'dotted 8th'], [0.5, 'eighth'], [0.25, '16th']];
 
-export function ScoreTab({ score, positionQ, onChange, mobile, initialPart }: { score: Score | null; positionQ: number | null; onChange: (s: Score, what: string) => void; mobile: boolean; initialPart?: string }) {
+export function ScoreTab({ score: arrScore, positionQ, onChange: onArrChange, mobile, initialPart, source, onSourceChange, onRearrange }: {
+  score: Score | null; positionQ: number | null; onChange: (s: Score, what: string) => void; mobile: boolean; initialPart?: string;
+  source?: Score | null; onSourceChange?: (s: Score) => void; onRearrange?: (() => void) | null;
+}) {
+  const [which, setWhich] = useState<'arr' | 'src'>(arrScore ? 'arr' : 'src');
+  const [srcEdited, setSrcEdited] = useState(false);
+  const onSrc = which === 'src' || !arrScore;
+  const score = onSrc ? source ?? null : arrScore;
+  const onChange = (s: Score, what: string) => { if (onSrc) { onSourceChange?.(s); setSrcEdited(true); } else onArrChange(s, what); };
   const [view, setView] = useState<string>(initialPart ?? 'full');
   const [concert, setConcert] = useState(false);
   const [zoom, setZoom] = useState(mobile ? 0.6 : 0.85);
@@ -21,11 +29,15 @@ export function ScoreTab({ score, positionQ, onChange, mobile, initialPart }: { 
     const ls = localizeScore(score);
     return view === 'full' ? scoreToMusicXML(ls, { concertPitch: concert }) : scoreToMusicXML(ls, { partIds: [view] });
   }, [score, view, concert, lang]);
+  useEffect(() => { if (view !== 'full' && score && !score.parts.some((p) => p.id === view)) setView('full'); }, [score, view]);
   if (!score) return <Empty>{t('Generate an arrangement (Arrange tab) to see the conductor score and individual parts.')}</Empty>;
   const part = score.parts.find((p) => p.id === view);
   return (
     <div className="score-tab">
       <div className="toolbar">
+        {source && arrScore && <select value={which} onChange={(e) => { setWhich(e.target.value as 'arr' | 'src'); setView('full'); }} aria-label={t('Which score')}>
+          <option value="arr">{t('Arrangement')}</option><option value="src">{t('Original (read from the file) – to correct wrong notes')}</option>
+        </select>}
         <select value={view} onChange={(e) => setView(e.target.value)} aria-label={t('Score or part')}>
           <option value="full">{t('Full conductor score')}</option>
           {score.parts.map((p) => <option key={p.id} value={p.id}>{t('Part: {n}', { n: t(p.name) })}</option>)}
@@ -36,9 +48,11 @@ export function ScoreTab({ score, positionQ, onChange, mobile, initialPart }: { 
         <button className="btn" onClick={() => setPrinting('current')}>{t('Print / PDF')}</button>
         <button className="btn" onClick={() => setPrinting('all')}>{t('All parts PDF')}</button>
       </div>
+      {onSrc && <p className="note small">{t('You are looking at the original as it was read from the file. Compare it with the printed page and correct wrong notes with "Edit notes"; then press "Arrange again".')}
+        {srcEdited && onRearrange && <> <button className="btn small primary" onClick={() => { onRearrange(); setSrcEdited(false); }}>{t('Arrange again')}</button></>}</p>}
       {part && <p className="muted small part-info">{t(INSTRUMENTS[part.instrumentId]?.name ?? '')}{INSTRUMENTS[part.instrumentId]?.transpose ? ` · ${INSTRUMENTS[part.instrumentId].transpose % 12 === 0 ? t('written one octave above sounding pitch') : t('written transposed (+{n} semitones)', { n: INSTRUMENTS[part.instrumentId].transpose })}` : ''} · {t(INSTRUMENTS[part.instrumentId]?.technique ?? '')}</p>}
       {editOpen && <NoteEditor score={score} partId={part?.id} onChange={onChange} />}
-      <ScoreView xml={xml} zoom={zoom} positionQ={positionQ} compact={mobile} />
+      <ScoreView xml={xml} zoom={zoom} positionQ={onSrc ? null : positionQ} compact={mobile} />
       {printing && <PrintScores score={score} mode={printing} current={view} concert={concert} onDone={() => setPrinting(null)} />}
     </div>
   );

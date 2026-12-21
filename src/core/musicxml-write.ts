@@ -1,3 +1,4 @@
+import { getSyl } from './lyrics';
 import type { Note, Part, Score } from './model';
 import { DUR_NAMES, KIND_FOR_QUALITY, mod12, spellMidi, PC_NAMES_SHARP, PC_NAMES_FLAT } from './theory';
 import { DRUM_DISPLAY, DRUM_MIDI, INSTRUMENTS, type Clef } from '../arrange/instruments';
@@ -316,7 +317,13 @@ function noteXml(n: Note, chord: boolean, d: number, type: string, dots: number,
   }
   if (!chord && n.artic?.includes('fermata') && !tieStart) notations.push('<fermata type="upright"/>');
   if (notations.length) parts.push(`<notations>${notations.join('')}</notations>`);
-  if (firstPiece && n.lyric && !chord) parts.push(`<lyric number="1"><syllabic>${n.lyricSyllabic ?? 'single'}</syllabic><text>${esc(n.lyric)}</text></lyric>`);
+  if (firstPiece && !chord) {
+    const lines = 1 + (n.moreLyrics?.length ?? 0);
+    for (let l = 0; l < lines; l++) {
+      const s = getSyl(n, l);
+      if (s) parts.push(`<lyric number="${l + 1}"><syllabic>${s.syllabic}</syllabic><text>${esc(s.text)}</text>${s.extend ? '<extend/>' : ''}</lyric>`);
+    }
+  }
   parts.push('</note>');
   return parts.join('');
 }

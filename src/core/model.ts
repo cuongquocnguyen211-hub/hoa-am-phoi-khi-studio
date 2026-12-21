@@ -14,11 +14,18 @@ export interface Note {
   voice?: number;
   lyric?: string;
   lyricSyllabic?: 'single' | 'begin' | 'middle' | 'end';
+  lyricExtend?: boolean;    // line 1 syllable is held over the following note(s) (melisma line)
+  /** lyric lines 2, 3, … under the same note (more verses, or the same verse in another language) */
+  moreLyrics?: (LyricSyl | null)[];
   artic?: Articulation[];
   velocity?: number;        // 1..127
   drum?: DrumSound;         // set for unpitched percussion
   tieNext?: boolean;        // user tie request (writer also ties across barlines)
 }
+
+export interface LyricSyl { text: string; syllabic: 'single' | 'begin' | 'middle' | 'end'; extend?: boolean }
+/** What a lyric line is: which verse (stanza) of the song and which language. Index = line number − 1. */
+export interface LyricLineInfo { verse: number; lang: 'vi' | 'en' | 'other' }
 
 export type Articulation = 'staccato' | 'accent' | 'tenuto' | 'marcato' | 'fermata' | 'breath';
 export type DrumSound = 'kick' | 'snare' | 'rim' | 'hihat' | 'openhat' | 'ride' | 'crash' | 'tomHi' | 'tomMid' | 'tomLow' | 'shaker' | 'tambourine';
@@ -63,6 +70,7 @@ export interface Section {
   measureTo: number;        // inclusive index
   intensity?: number;       // 1..5 arrangement intensity plan
   rehearsal?: string;       // rehearsal letter
+  climax?: boolean;         // the arrangement's high point
 }
 
 export interface Score {
@@ -79,6 +87,8 @@ export interface Score {
   sections: Section[];
   /** quarter length of the whole piece */
   length: number;
+  /** meaning of each lyric line (absent: guessed from the text, see core/lyrics.ts) */
+  lyricLines?: LyricLineInfo[];
   /** notes / issues produced while importing (never silently dropped) */
   importWarnings: string[];
 }

@@ -16,7 +16,7 @@ import { CHORD_INTERVALS, chordPcs, mod12 } from '../core/theory';
 
 export const SATB_RANGES = { S: [60, 79], A: [55, 74], T: [48, 67], B: [40, 60] } as const;
 
-export interface SATBEvent { start: number; dur: number; chord: ChordSymbol; s: number; lyric?: string; syll?: Note['lyricSyllabic']; nct: boolean }
+export interface SATBEvent { start: number; dur: number; chord: ChordSymbol; s: number; lyric?: string; syll?: Note['lyricSyllabic']; nct: boolean; src?: Note }
 export interface Voicing { s: number; a: number; t: number; b: number }
 
 interface Cand extends Voicing { cost: number }

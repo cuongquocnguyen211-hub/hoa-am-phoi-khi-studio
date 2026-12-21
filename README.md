@@ -42,6 +42,8 @@ Then:
 
 ## Sheet music reading server (OMR, one-time setup, ~15 minutes)
 Reading PDF/JPG/PNG uses [Audiveris](https://github.com/Audiveris/audiveris) in Docker (`server/omr`), CI-tested on sample scores by `.github/workflows/omr-server.yml`. Default host: **Google Cloud Run** (bills per request; light use fits the free tier). Step-by-step guide (Vietnamese): [`docs/OMR-SETUP.md`](docs/OMR-SETUP.md).
+
+**Worship band in one step** (Vietnamese guide: [`docs/BAN-NHAC-THO-PHUONG.md`](docs/BAN-NHAC-THO-PHUONG.md)): drop a PDF → notes and lyrics are read, repeats/endings/D.C. written out, a *Simple Worship Band* arrangement is made with plain-language mood cues (STILL · BUILD · STRONG · CLIMAX) on every part, and real PDF files are exported: one book (leader's guide + lyrics & chords + full score + all parts) or one PDF per instrument, each part with the melody and Vietnamese/English lyrics above it. Lyrics can be taken exactly from the PDF's own text layer or typed per verse and language.
 1. Google Cloud console: accept terms and create a billing account.
 2. [Open this repository in Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/cuongquocnguyen211-hub/hoa-am-phoi-khi-studio&cloudshell_git_branch=main&cloudshell_workspace=.) and run `bash server/omr/deploy-cloud-run.sh` (creates/uses a project, enables Cloud Run/Build/Artifact Registry, deploys 2 vCPU / 4 GiB, concurrency 1, scale to zero) – it prints the `https://….run.app` address.
 3. In the app: Settings → Sheet music reading → paste the address → Save and test.

@@ -1,7 +1,7 @@
 // Style definitions: each style has its own instrumentation, harmonic language,
 // texture and dramatic arc, so the versions are musically distinct.
 
-export type StyleId = 'faithful' | 'acoustic' | 'band' | 'cinematic' | 'gospel' | 'classical' | 'worship';
+export type StyleId = 'simpleBand' | 'faithful' | 'acoustic' | 'band' | 'cinematic' | 'gospel' | 'classical' | 'worship';
 
 export interface StyleDef {
   id: StyleId;
@@ -19,9 +19,18 @@ export interface StyleDef {
   reharm: 'none' | 'color' | 'gospel' | 'classical' | 'cinematic';
   swing: boolean;
   endingTag: string[];      // roman progression for the ending (relative chords)
+  /** easy parts for volunteer church musicians: patterns stay simple at every intensity, plain-language cues on every part */
+  simple?: boolean;
 }
 
 export const STYLES: Record<StyleId, StyleDef> = {
+  simpleBand: {
+    id: 'simpleBand', name: 'Simple Worship Band', summary: 'Easy, clear parts for a church band (vocal, keys, acoustic & electric guitar, bass, drums, pad). Every part says in plain words where to play softly, build, and play strong.',
+    harmony: 'The original chords exactly (no reharmonization), so the band and the congregation stay together.', texture: 'Soft start with keys and pad, guitars and bass join, drums carry the build, everyone plays strong at the climax, quiet ending.',
+    defaultInstruments: ['leadVocal', 'piano', 'acousticGuitar', 'electricGuitar', 'bass', 'drums', 'synthPad'],
+    arcs: { 1: [[2, 4]], 2: [[1, 3], [4, 5]], 3: [[1, 2], [3, 4], [2, 5]] }, entry: { drums: 3, bass: 2, electricGuitar: 3, acousticGuitar: 2 },
+    pianoFeel: 'block', drumFeel: 'pop', reharm: 'none', swing: false, endingTag: ['IV', 'I'], simple: true,
+  },
   faithful: {
     id: 'faithful', name: 'Original / Faithful', summary: 'Respects the original melody and harmony exactly; supportive accompaniment without reharmonization.',
     harmony: 'Original or inferred chords only; no substitutions.', texture: 'Clear melody with simple accompaniment that follows the emotional curve of the song.',

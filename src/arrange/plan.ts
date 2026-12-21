@@ -2,6 +2,7 @@ import type { ChordQuality, ChordSymbol, Measure, Mode, Note, Score } from '../c
 import { chordPcs, mod12, parseChordName } from '../core/theory';
 import type { Analysis } from '../analysis/analyze';
 import type { StyleDef } from './styles';
+import { linesForPass, lyricLineInfo, withLines } from '../core/lyrics';
 
 export interface Span {
   id: string;
@@ -50,6 +51,7 @@ export function buildPlan(score: Score, analysis: Analysis, style: StyleDef, pas
   const lyricsPart = score.parts[analysis.melody.partIndex];
   // the melody with lyrics from the original part (skyline keeps lyrics of top notes)
   const melSrc = srcMel.map((n) => ({ ...n, staff: 1, voice: 1 }));
+  const lyricInfo = lyricsPart ? lyricLineInfo(score, lyricsPart.notes) : [];
   let t = 0;
   let mnum = pickup && !withIntro ? 0 : 1;
 
@@ -71,7 +73,7 @@ export function buildPlan(score: Score, analysis: Analysis, style: StyleDef, pas
     }
     // extend last chord to fill the intro
     if (chords.length) chords[chords.length - 1].dur = introLen - (chords[chords.length - 1].start - t);
-    introMelody = melSrc.filter((n) => n.start >= from - 1e-6).map((n) => ({ ...n, start: n.start - from + t, lyric: undefined, lyricSyllabic: undefined, artic: n.artic?.filter((a) => a !== 'fermata') }));
+    introMelody = melSrc.filter((n) => n.start >= from - 1e-6).map((n) => ({ ...n, start: n.start - from + t, lyric: undefined, lyricSyllabic: undefined, lyricExtend: undefined, moreLyrics: undefined, artic: n.artic?.filter((a) => a !== 'fermata') }));
     // shorten the final intro note so the pickup (if any) can sound
     spans.push({ id: 'intro', kind: 'intro', label: 'Intro', pass: -1, phrase: -1, start: t, end: t + introLen, intensity: introIntensity(style) });
     t += introLen;
@@ -124,12 +126,9 @@ export function buildPlan(score: Score, analysis: Analysis, style: StyleDef, pas
     if (lastPrev && lastPrev.start + lastPrev.dur > firstStart) lastPrev.dur = firstStart - lastPrev.start;
     chords.push(...reharmed);
     // melody notes for this pass
-    for (const n of melSrc) {
-      if (lyricsPart && k > 0 && n.lyric) {
-        // a second lyric line (verse 2, 3) is used when the source had it (number>1 not parsed yet) – keep verse 1 text
-      }
-      melody.push({ ...n, start: n.start + offset });
-    }
+    // lyrics: the k-th time through sings verse k (both languages when the verse has a Vietnamese and an English line)
+    const lines = linesForPass(lyricInfo, k);
+    for (const n of melSrc) melody.push(withLines({ ...n, start: n.start + offset }, lines));
     t = passEnd;
   }
 
@@ -178,7 +177,7 @@ function introIntensity(style: StyleDef) {
   return style.id === 'band' || style.id === 'gospel' ? 2 : 1;
 }
 function endingIntensity(style: StyleDef) {
-  return style.id === 'gospel' ? 4 : style.id === 'band' ? 3 : style.id === 'acoustic' ? 1 : 2;
+  return style.id === 'gospel' ? 4 : style.id === 'band' ? 3 : style.simple ? 2 : style.id === 'acoustic' ? 1 : 2;
 }
 
 /** Melody-safe reharmonization according to the style's harmonic language. */

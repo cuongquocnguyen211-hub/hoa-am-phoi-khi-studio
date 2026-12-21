@@ -1,5 +1,7 @@
 import JSZip from 'jszip';
-import { barLength, uid, type ChordSymbol, type Dynamic, type Measure, type Mode, type Note, type Part, type Score } from './model';
+import { barLength, uid, type ChordSymbol, type Dynamic, type LyricSyl, type Measure, type Mode, type Note, type Part, type Score } from './model';
+import { expandRepeats } from './repeats';
+import { compactLyricLines, setSyl } from './lyrics';
 import { MUSICXML_KIND, mod12, stepAlterOctaveToMidi } from './theory';
 import { INSTRUMENT_LIST } from '../arrange/instruments';
 import { describeOmrIssues, readEmbeddedOmrIssues } from '../omr/review';
@@ -24,6 +26,24 @@ export async function loadMusicXMLFile(data: ArrayBuffer | string): Promise<Scor
     return parseMusicXML(await zip.file(rootPath)!.async('string'));
   }
   return parseMusicXML(new TextDecoder().decode(bytes));
+}
+
+/** Lyric lines of a <note>: number="1".."12" is line 1..12; lines known only by a name follow, in order of first use. */
+function readLyrics(n: Note, els: Element[], numbers: string[]) {
+  for (const l of els) {
+    const text = Array.from(l.querySelectorAll(':scope > text')).map((x) => x.textContent ?? '').join(l.querySelector('elision') ? '‿' : '').normalize('NFC').trim();
+    if (!text) continue;
+    const key = l.getAttribute('number') || l.getAttribute('name') || '1';
+    const asNum = Number(key);
+    let idx: number;
+    if (Number.isInteger(asNum) && asNum >= 1 && asNum <= 12) idx = asNum - 1;
+    else {
+      if (!numbers.includes(key)) numbers.push(key);
+      idx = 12 + numbers.indexOf(key);
+    }
+    const syllabic = ((l.querySelector(':scope > syllabic')?.textContent?.trim() as LyricSyl['syllabic']) || 'single');
+    setSyl(n, idx, { text, syllabic, extend: l.querySelector(':scope > extend') ? true : undefined });
+  }
 }
 
 function txt(el: Element | null | undefined, sel: string): string | undefined {
@@ -56,6 +76,8 @@ export function parseMusicXML(xml: string): Score {
   // findings stored by the OMR reviewer come first: they matter most
   const audioIssues = readEmbeddedAudioIssues(root);
   const warnings: string[] = [...describeOmrIssues(readEmbeddedOmrIssues(root)), ...describeAudioIssues(audioIssues)];
+  const repeatNotes = expandRepeats(root);
+  if (repeatNotes) warnings.push(...repeatNotes);
   const title = txt(root, 'work > work-title') || txt(root, 'movement-title') || txt(root, 'credit-words') || 'Untitled';
   const composer = Array.from(root.querySelectorAll('identification > creator')).find((c) => c.getAttribute('type') === 'composer')?.textContent?.trim();
 
@@ -90,6 +112,7 @@ export function parseMusicXML(xml: string): Score {
     let curBeatType = beatType;
     const openTies = new Map<string, Note>();
     let isPercussion = false;
+    const lyricNumbers: string[] = []; // lyric "number" attributes in order of first use -> line index
 
     Array.from(partEl.querySelectorAll(':scope > measure')).forEach((mEl, mIndex) => {
       let cursor = 0; // within measure, quarters
@@ -184,7 +207,7 @@ export function parseMusicXML(xml: string): Score {
               isPercussion = true;
             }
             const ties = Array.from(el.querySelectorAll(':scope > tie')).map((x) => x.getAttribute('type'));
-            const lyricEl = el.querySelector('lyric');
+            const lyricEls = Array.from(el.querySelectorAll(':scope > lyric'));
             if (midi !== null) {
               const key = `${midi}:${staff}:${voice}`;
               const open = openTies.get(key);
@@ -193,10 +216,7 @@ export function parseMusicXML(xml: string): Score {
                 if (!ties.includes('start')) openTies.delete(key);
               } else {
                 const n: Note = { start: t + start, dur, midi, staff, voice };
-                if (lyricEl) {
-                  n.lyric = txt(lyricEl, 'text');
-                  n.lyricSyllabic = (txt(lyricEl, 'syllabic') as Note['lyricSyllabic']) || 'single';
-                }
+                readLyrics(n, lyricEls, lyricNumbers);
                 const artics = Array.from(el.querySelectorAll('articulations > *')).map((a) => a.tagName);
                 const out: NonNullable<Note['artic']> = [];
                 if (artics.includes('staccato')) out.push('staccato');
@@ -229,6 +249,7 @@ export function parseMusicXML(xml: string): Score {
       }
     });
 
+    compactLyricLines(notes);
     const instrumentId = isPercussion ? 'drums' : guessInstrumentId(name);
     parts.push({ id: uid(), instrumentId, name, notes: notes.sort((a, b) => a.start - b.start || (b.midi ?? 0) - (a.midi ?? 0)), dynamics, hairpins: [], texts: [] });
   });

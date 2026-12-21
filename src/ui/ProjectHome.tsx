@@ -8,8 +8,42 @@ import { Badge, Card, fmtTime } from './common';
 import { canRecognize, getOmrUrl, recognizeSheet, type OmrResult } from '../omr/client';
 import { getAudioUrl, transcribeAudio, type AudioTxResult } from '../audio/client';
 
-export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetTempo, onDeleteFile, onOmrResult, onAudioResult, onOpenSettings, sourceError }: {
-  project: Project; onUpload: (files: File[] | Blob[], names?: string[]) => void; onUseAsSource: (f: FileMeta) => void; onRename: (t: string) => void;
+export interface QuickState { step: 'upload' | 'read' | 'arrange' | 'error'; file: string; started?: number; error?: string }
+
+/** The one-step card: drop a sheet music PDF and get the worship band arrangement. */
+function QuickCard({ quick, onQuick, onDismiss, hasBand, onOpenBand }: { quick: QuickState | null; onQuick: (f: File) => void; onDismiss: () => void; hasBand: boolean; onOpenBand: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [drag, setDrag] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (quick?.step !== 'read') return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, [quick?.step]);
+  const working = quick && quick.step !== 'error';
+  const steps: [QuickState['step'], string][] = [['upload', 'Saving the file'], ['read', 'Reading the notes and lyrics'], ['arrange', 'Arranging for the band']];
+  const cur = quick ? steps.findIndex((s) => s[0] === quick.step) : -1;
+  return (
+    <Card title={t('Drop a sheet music PDF – arrange for the worship band at once')} className="quick-card">
+      <div className={`dropzone big ${drag ? 'drag' : ''} ${working ? 'busy' : ''}`} role="button" tabIndex={0}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f && !working) onQuick(f); }}
+        onClick={() => !working && input.current?.click()} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !working) input.current?.click(); }}>
+        <strong>{working ? t('Working on {f}…', { f: quick!.file }) : t('Tap to choose a PDF, or drop it here')}</strong>
+        <span className="muted small">{t('PDF · photo (JPG/PNG) · MusicXML · MIDI · MP3/WAV')}</span>
+      </div>
+      <input ref={input} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.musicxml,.xml,.mxl,.mid,.midi,.mp3,.wav,.m4a,application/pdf,image/*,audio/*"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) onQuick(f); e.target.value = ''; }} />
+      {working && <ol className="quick-steps">{steps.map(([k, label], i) => (
+        <li key={k} className={i < cur ? 'done' : i === cur ? 'on' : ''}>{i < cur ? '✓' : i === cur ? '◌' : '○'} {t(label)}{i === cur && k === 'read' && quick?.started ? ` · ${fmtTime((now - quick.started) / 1000)}` : ''}</li>
+      ))}</ol>}
+      {quick?.step === 'read' && <p className="muted small">{t('One page usually takes 30 seconds to 2 minutes; longer if the server was asleep. Keep this page open.')}</p>}
+      {quick?.step === 'error' && <div className="error small">{quick.error} <button className="btn small ghost" onClick={onDismiss}>{t('Close')}</button></div>}
+      <p className="muted small">{t('You get: a guide for the band leader, a lyrics & chords sheet (Vietnamese and English), the full score and one part for every instrument with the melody and lyrics above it, as one PDF or one PDF per instrument.')}</p>
+      {hasBand && !working && <button className="btn" onClick={onOpenBand}>{t('Open the band sheets')}</button>}
+    </Card>
+  );
+}
+
+export function ProjectHome({ project, quick, onQuick, onQuickDismiss, onOpenBand, onUpload, onUseAsSource, onRename, onSetTempo, onDeleteFile, onOmrResult, onAudioResult, onOpenSettings, sourceError }: {
+  project: Project; quick: QuickState | null; onQuick: (f: File) => void; onQuickDismiss: () => void; onOpenBand: () => void;
+  onUpload: (files: File[] | Blob[], names?: string[]) => void; onUseAsSource: (f: FileMeta) => void; onRename: (t: string) => void;
   onSetTempo: (bpm: number) => void; onDeleteFile: (f: FileMeta) => void; sourceError: string | null;
   onOmrResult: (from: FileMeta, r: OmrResult) => void; onAudioResult: (from: FileMeta, r: AudioTxResult) => void; onOpenSettings: () => void;
 }) {
@@ -18,6 +52,7 @@ export function ProjectHome({ project, onUpload, onUseAsSource, onRename, onSetT
   const src = project.source?.score;
   return (
     <div className="grid">
+      <QuickCard quick={quick} onQuick={onQuick} onDismiss={onQuickDismiss} hasBand={project.arrangements.length > 0} onOpenBand={onOpenBand} />
       <Card title={t('Project')}>
         <label className="block">{t('Title')} <input value={project.title} onChange={(e) => onRename(e.target.value)} /></label>
         {src && <div className="row wrap">

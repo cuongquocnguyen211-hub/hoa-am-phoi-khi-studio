@@ -12,6 +12,7 @@ import { setLang, t } from '../src/ui/i18n';
 import { transcriptionToScore, type Transcription } from '../src/audio/to-score';
 import { embedAudioIssues, describeAudioIssues, type AudioIssue } from '../src/audio/review';
 import { scoreToMusicXML } from '../src/core/musicxml-write';
+import { bandGuide } from '../src/arrange/band-guide';
 import fixture from './fixtures/audio-transcription.json';
 
 // A string is "translated" if the Vietnamese differs from the English, unless
@@ -31,6 +32,9 @@ function collect(): string[] {
   allKinds.push({ kind: 'separation-failed' }, { kind: 'no-melody' }, { kind: 'no-beat' }, { kind: 'meter', detail: '30' }, { kind: 'key', detail: '40' },
     { kind: 'melody-low', measure: 2 }, { kind: 'chord-low', measure: 3 }, { kind: 'tempo', measure: 4 }, { kind: 'quantized', detail: '5' }, { kind: 'short', detail: '2' });
   out.push(...describeAudioIssues(allKinds));
+  const lyr = (n: number, t: string) => `<lyric number="${n}"><text>${t}</text></lyric>`;
+  const rep = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>${lyr(1, 'a')}${lyr(2, 'b')}</note><barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>`;
+  out.push(...parseMusicXML(rep).importWarnings);
   for (const src of [demoScore(), parseMusicXML(omrXml), ...audioScores]) {
     out.push(...src.importWarnings);
     src.parts.forEach((p) => out.push(p.name));
@@ -49,6 +53,9 @@ function collect(): string[] {
       qualityCheck(res.score).forEach((q) => out.push(q.category, q.message, ...(q.suggestion ? [q.suggestion] : [])));
       buildTimeline(res.score).forEach((r) => r.cells.forEach((c) => out.push(c.role, ...c.events)));
       recommendInstruments(a, style).forEach((r) => out.push(r.role, r.why));
+      const g = bandGuide(res.score);
+      out.push(g.facts, ...g.howTo);
+      g.rows.forEach((r) => out.push(r.label, r.bars, r.mood, r.cue, ...r.players.map((p) => p.action)));
     }
   }
   for (const s of Object.values(STYLES)) out.push(s.name, s.summary, s.harmony, s.texture);

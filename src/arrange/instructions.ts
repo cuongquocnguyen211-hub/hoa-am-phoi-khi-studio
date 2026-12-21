@@ -3,6 +3,7 @@ import { chordName, keyName, tonicFromFifths } from '../core/theory';
 import { INSTRUMENTS } from './instruments';
 import { STYLES, type StyleId } from './styles';
 import { t } from '../ui/i18n';
+import { productionLines } from './production';
 
 export interface TimelineRow { partId: string; name: string; cells: { sectionId: string; role: string; active: boolean; events: string[] }[] }
 
@@ -52,6 +53,18 @@ export function performanceInstructions(score: Score, style: StyleId, notes: str
     lines.push(`- ${t('Breakdown (low intensity) moments are intentional: let the congregation\'s voices be heard.')}`);
     lines.push(`- ${t('Leader may repeat the final verse or the ending tag freely; the band follows the leader\'s cue.')}`);
   }
+  if (style === 'modernWorship') {
+    lines.push('');
+    lines.push(`## ${t('Worship leading notes')}`);
+    lines.push(`- ${t('The lead vocal is always the clearest sound: pads and keys stay below it or far above it, fills only where the singer rests.')}`);
+    lines.push(`- ${t('Intro and verse 1 are intentionally sparse (pad, one keyboard, ambient guitar): the room and the words come first.')}`);
+    lines.push(`- ${t('The breakdown verse before the bridge lets the congregation\'s voices be heard.')}`);
+    lines.push(`- ${t('Bridge: the same line is sung again and again; each repetition adds a layer (pedal bass → kick on every beat → snare → full band). The leader may add repeats.')}`);
+    lines.push(`- ${t('Spontaneous section: the band loops the four chords softly; the leader sings or prays freely and signals the ending.')}`);
+  }
+  lines.push('');
+  lines.push(`## ${t('Production & mix sheet')}`);
+  productionLines(score, t).forEach((l) => lines.push(l.startsWith('    ') ? `  ${l.trim()}` : `- ${l}`));
   return lines.join('\n');
 }
 

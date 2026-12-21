@@ -8,6 +8,7 @@ import { buildPlan, chordAtTime, type Plan, type Span } from './plan';
 import { bassNote, guitarVoicing, voiceChord } from './voicing';
 import { hasLyrics, lyricFields } from '../core/lyrics';
 import { harmonizeSATB, SATB_RANGES, type SATBEvent, type Voicing } from './satb';
+import { extendModernPlan, modernFinish, modernRoles, resetModernCaches, setBarLines } from './modern-worship';
 
 export interface InstrumentChoice { instrumentId: string; skill: SkillLevel; name?: string }
 export interface ArrangeOptions {
@@ -16,6 +17,10 @@ export interface ArrangeOptions {
   passes: number;
   intro: boolean;
   ending: boolean;
+  /** modern worship form: bridge build + final chorus (default on) */
+  bridge?: boolean;
+  /** modern worship form: spontaneous section before the ending (default on) */
+  spontaneous?: boolean;
 }
 
 export interface ArrangementResult {
@@ -27,7 +32,7 @@ export interface ArrangementResult {
 const DYN: Dynamic['mark'][] = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
 const dynFor = (i: number): Dynamic['mark'] => DYN[Math.max(0, Math.min(5, i))];
 
-interface Ctx {
+export interface Ctx {
   plan: Plan;
   style: StyleDef;
   tonic: number;
@@ -42,24 +47,24 @@ interface Ctx {
   notes: string[];
 }
 
-function segsIn(ctx: Ctx, s: number, e: number): ChordSymbol[] {
+export function segsIn(ctx: Ctx, s: number, e: number): ChordSymbol[] {
   return ctx.plan.chords
     .filter((c) => c.start < e - 1e-6 && c.start + c.dur > s + 1e-6)
     .map((c) => ({ ...c, start: Math.max(c.start, s), dur: Math.min(c.start + c.dur, e) - Math.max(c.start, s) }));
 }
-function melIn(ctx: Ctx, s: number, e: number, src = ctx.plan.melody) {
+export function melIn(ctx: Ctx, s: number, e: number, src = ctx.plan.melody) {
   return src.filter((n) => n.start >= s - 1e-6 && n.start < e - 1e-6);
 }
-function melodyAt(ctx: Ctx, t: number) {
+export function melodyAt(ctx: Ctx, t: number) {
   return ctx.plan.melody.find((n) => n.start <= t + 1e-6 && n.start + n.dur > t + 1e-6);
 }
-function barsIn(ctx: Ctx, s: number, e: number) {
+export function barsIn(ctx: Ctx, s: number, e: number) {
   return ctx.plan.measures.filter((m) => m.start >= s - 1e-6 && m.start < e - 1e-6);
 }
-const push = (p: Part, n: Note) => { if (n.dur > 1e-3) p.notes.push(n); };
+export const push = (p: Part, n: Note) => { if (n.dur > 1e-3) p.notes.push(n); };
 
 // ------------------------------------------------------------------ melody
-function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyrics: boolean) {
+export function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyrics: boolean) {
   const inst = INSTRUMENTS[part.instrumentId];
   // the pickup into verse 1 sounds during the end of the intro: the singer must still get it
   const from = src === ctx.plan.melody && span.kind === 'pass' && span.pass === 0 && span.firstOfPass ? 0 : span.start;
@@ -78,7 +83,7 @@ function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyrics: bo
 }
 
 // ------------------------------------------------------------------ countermelody
-function genCounter(ctx: Ctx, part: Part, span: Span, where: 'above' | 'below', skill: SkillLevel, density: number) {
+export function genCounter(ctx: Ctx, part: Part, span: Span, where: 'above' | 'below', skill: SkillLevel, density: number) {
   const inst = INSTRUMENTS[part.instrumentId];
   const range: [number, number] = [inst.comfortable[0], inst.comfortable[1]];
   const segs = segsIn(ctx, span.start, span.end);
@@ -187,7 +192,7 @@ function genCounter(ctx: Ctx, part: Part, span: Span, where: 'above' | 'below', 
 }
 
 // ------------------------------------------------------------------ pads / sustained harmony
-function genPad(ctx: Ctx, part: Part, span: Span, voices: number, range: [number, number], twoStaves: boolean, belowMelody: boolean, rhythm: 'sustain' | 'pulse8' | 'pulse4' = 'sustain') {
+export function genPad(ctx: Ctx, part: Part, span: Span, voices: number, range: [number, number], twoStaves: boolean, belowMelody: boolean, rhythm: 'sustain' | 'pulse8' | 'pulse4' = 'sustain') {
   let prev: number[] | null = null;
   for (const c of segsIn(ctx, span.start, span.end)) {
     const mel = melIn(ctx, c.start, c.start + c.dur);
@@ -203,7 +208,7 @@ function genPad(ctx: Ctx, part: Part, span: Span, voices: number, range: [number
 }
 
 // ------------------------------------------------------------------ bass line
-function genBass(ctx: Ctx, part: Part, span: Span, intensity: number, range: [number, number]) {
+export function genBass(ctx: Ctx, part: Part, span: Span, intensity: number, range: [number, number]) {
   const segs = segsIn(ctx, span.start, span.end);
   let prev = Math.round((range[0] + range[1]) / 2) - 5;
   const walking = ctx.style.id === 'gospel' && intensity >= 4;
@@ -241,7 +246,7 @@ function genBass(ctx: Ctx, part: Part, span: Span, intensity: number, range: [nu
   });
 }
 
-function splitAtBars(ctx: Ctx, s: number, e: number): [number, number][] {
+export function splitAtBars(ctx: Ctx, s: number, e: number): [number, number][] {
   const out: [number, number][] = [];
   let cur = s;
   for (const m of ctx.plan.measures) {
@@ -253,7 +258,7 @@ function splitAtBars(ctx: Ctx, s: number, e: number): [number, number][] {
 }
 
 // ------------------------------------------------------------------ piano
-function genPiano(ctx: Ctx, part: Part, span: Span, intensity: number, carriesMelody: boolean, melodySrc: Note[]) {
+export function genPiano(ctx: Ctx, part: Part, span: Span, intensity: number, carriesMelody: boolean, melodySrc: Note[]) {
   const feel = ctx.style.pianoFeel;
   let prevRH: number[] | null = null;
   let prevBass = 43;
@@ -343,7 +348,7 @@ function genPiano(ctx: Ctx, part: Part, span: Span, intensity: number, carriesMe
 }
 
 // ------------------------------------------------------------------ guitar
-function genGuitar(ctx: Ctx, part: Part, span: Span, intensity: number) {
+export function genGuitar(ctx: Ctx, part: Part, span: Span, intensity: number) {
   for (const bar of barsIn(ctx, span.start, span.end)) {
     const bs = Math.max(bar.start, span.start);
     const be = Math.min(bar.start + bar.length, span.end);
@@ -377,7 +382,7 @@ function genGuitar(ctx: Ctx, part: Part, span: Span, intensity: number) {
   }
 }
 
-function genElectricGuitar(ctx: Ctx, part: Part, span: Span, intensity: number) {
+export function genElectricGuitar(ctx: Ctx, part: Part, span: Span, intensity: number) {
   const range: [number, number] = [59, 81];
   if (intensity <= 3) {
     // sustained high dyads with volume swells
@@ -397,7 +402,7 @@ function genElectricGuitar(ctx: Ctx, part: Part, span: Span, intensity: number) 
 }
 
 // ------------------------------------------------------------------ drums & percussion
-function drumHit(part: Part, t: number, d: number, s: DrumSound, vel = 80) {
+export function drumHit(part: Part, t: number, d: number, s: DrumSound, vel = 80) {
   part.notes.push({ start: t, dur: d, midi: null, drum: s, velocity: vel });
 }
 
@@ -458,7 +463,7 @@ function genDrums(ctx: Ctx, part: Part, span: Span, intensity: number, nextInten
   });
 }
 
-function genPercussion(ctx: Ctx, part: Part, span: Span, intensity: number) {
+export function genPercussion(ctx: Ctx, part: Part, span: Span, intensity: number) {
   for (const bar of barsIn(ctx, span.start, span.end)) {
     for (let t = bar.start; t < bar.start + bar.length - 1e-6; t += intensity >= 4 ? 0.25 : 0.5) {
       const pos = t - bar.start;
@@ -498,7 +503,7 @@ function satbFor(ctx: Ctx, pass: number, extraEvents?: SATBEvent[]): { events: S
   return res;
 }
 
-function genChoirVoice(ctx: Ctx, part: Part, span: Span, voice: 'S' | 'A' | 'T' | 'B', unison: boolean) {
+export function genChoirVoice(ctx: Ctx, part: Part, span: Span, voice: 'S' | 'A' | 'T' | 'B', unison: boolean) {
   if (span.kind !== 'pass') return;
   const { events, voicings } = satbFor(ctx, span.pass);
   if (unison) {
@@ -537,7 +542,7 @@ function genOrganHymn(ctx: Ctx, part: Part, span: Span, intensity: number) {
   void last;
 }
 
-function genBackingVocals(ctx: Ctx, part: Part, span: Span) {
+export function genBackingVocals(ctx: Ctx, part: Part, span: Span) {
   for (const n of melIn(ctx, span.start, span.end)) {
     const c = chordAtTime(ctx.plan.chords, n.start);
     const m = n.midi as number;
@@ -554,7 +559,7 @@ function genStringsSection(ctx: Ctx, parts: Part[], span: Span, intensity: numbe
   const members = parts.filter((p) => roles.get(p.id) === 'pad').sort((a, b) => INSTRUMENTS[b.instrumentId].comfortable[1] - INSTRUMENTS[a.instrumentId].comfortable[1]);
   if (!members.length) return;
   let prev: number[] | null = null;
-  const ostinato = ctx.style.id === 'cinematic' && intensity >= 4;
+  const ostinato = (ctx.style.id === 'cinematic' && intensity >= 4) || (ctx.style.form === 'modern' && intensity >= 5);
   for (const c of segsIn(ctx, span.start, span.end)) {
     const mel = melIn(ctx, c.start, c.start + c.dur);
     const ceiling = mel.length && intensity < 5 ? Math.max(67, Math.min(...mel.map((n) => n.midi as number)) - 1) : 84;
@@ -573,9 +578,9 @@ function genStringsSection(ctx: Ctx, parts: Part[], span: Span, intensity: numbe
 }
 
 // ------------------------------------------------------------------ role planning
-interface RolePlan { role: string; detail?: string }
+export interface RolePlan { role: string; detail?: string }
 
-function planRoles(ctx: Ctx, parts: Part[], span: Span, spanIdx: number): Map<string, RolePlan> {
+export function planRoles(ctx: Ctx, parts: Part[], span: Span, spanIdx: number): Map<string, RolePlan> {
   const roles = new Map<string, RolePlan>();
   const st = ctx.style;
   const I = span.intensity;
@@ -654,6 +659,12 @@ const ROLE_LABEL: Record<string, string> = {
 export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions): ArrangementResult {
   const style = STYLES[opts.style];
   const plan = buildPlan(source, analysis, style, Math.max(1, Math.min(4, opts.passes)), opts.intro, opts.ending);
+  const modern = style.form === 'modern';
+  if (modern) {
+    extendModernPlan(plan, source, analysis, style, { bridge: opts.bridge ?? true, spontaneous: opts.spontaneous ?? true });
+    setBarLines(plan.measures);
+    resetModernCaches();
+  }
   const ctx: Ctx = {
     plan, style, tonic: analysis.key.tonic, mode: analysis.key.mode, beats: source.beats, beatType: source.beatType,
     barLen: (source.beats * 4) / source.beatType, beatLen: source.beatType === 8 && source.beats % 3 === 0 ? 1.5 : 4 / source.beatType,
@@ -669,7 +680,10 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
     const roles = planRoles(ctx, parts, span, si);
     const nextIntensity = plan.spans[si + 1]?.intensity ?? 0;
     const stringRoles = new Map<string, string>();
+    const mroles = modern ? modernRoles(ctx, parts, span, si, skillOf, (p) => stringRoles.set(p.id, 'pad')) : null;
     for (const p of parts) {
+      const mr = mroles?.get(p.id);
+      if (mr) { p.roleBySection![span.id] = mr.label; mr.run(); continue; }
       const r = roles.get(p.id)!;
       p.roleBySection![span.id] = ROLE_LABEL[r.role] ?? r.role;
       const inst = INSTRUMENTS[p.instrumentId];
@@ -749,6 +763,7 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
   });
 
   if (style.simple || style.id === 'worship') addMoodCues(parts, plan, style);
+  if (modern) modernFinish(ctx, parts, source.tempo);
 
   const sections: Section[] = plan.spans.map((s, i) => {
     const mFrom = plan.measures.findIndex((m) => m.start >= s.start - 1e-6 || m.start + m.length > s.start + 1e-6);
@@ -775,6 +790,7 @@ export function arrange(source: Score, analysis: Analysis, opts: ArrangeOptions)
 /** Mood word for an intensity level, as printed on the parts (translated at display time). */
 export function moodOf(span: { intensity: number; isClimax?: boolean; kind: string }): string {
   if (span.kind === 'ending') return 'ENDING';
+  if (span.kind === 'spontaneous') return 'FREE WORSHIP';
   if (span.isClimax) return 'CLIMAX';
   return ['STILL', 'STILL', 'GENTLE', 'BUILD', 'STRONG', 'CLIMAX'][Math.max(1, Math.min(5, span.intensity))];
 }
@@ -783,6 +799,8 @@ export function moodOf(span: { intensity: number; isClimax?: boolean; kind: stri
 export function plainAction(instrumentId: string, role: string, intensity: number, kind: string): string {
   const I = intensity;
   if (role === 'tacet') return 'rest';
+  const modern = MODERN_PLAIN[role];
+  if (modern && kind !== 'ending') return typeof modern === 'string' ? modern : modern(intensity);
   if (kind === 'ending') return instrumentId === 'drums' ? 'last hit with the band, then let it ring' : 'play the last chords slowly, hold the final note';
   switch (instrumentId) {
     case 'drums': return role === 'cymbal swell' ? 'cymbal swell with mallets only' : I <= 3 ? 'simple beat, light hi-hat' : I === 4 ? 'full beat, a fill into the next section' : 'full beat, crash on beat 1';
@@ -795,6 +813,34 @@ export function plainAction(instrumentId: string, role: string, intensity: numbe
     default: return I <= 2 ? 'play softly' : I === 3 ? 'grow a little' : 'play strong';
   }
 }
+
+/** Plain-language actions for the modern worship roles (band leader's guide). */
+const MODERN_PLAIN: Record<string, string | ((i: number) => string)> = {
+  'worship pad (in key)': 'hold the pad in the song key, softly filling the room',
+  'ambient piano motif': 'soft repeating notes high on the piano',
+  'anthem piano': 'big chords with both hands',
+  'electric piano comping': (i) => (i <= 2 ? 'soft electric piano chords' : 'electric piano chords with a little push'),
+  'ambient guitar (swells)': 'long notes with volume swells and delay',
+  'ambient guitar (delay motif)': 'repeating high notes with the dotted-8th delay',
+  'instrumental hook': 'play the melody hook',
+  'lead guitar line': 'high singing line above the singers',
+  'driving rhythm guitar': (i) => (i >= 5 ? 'open 8th notes, strong' : 'muted 8th notes'),
+  'sub bass': 'long deep notes',
+  'pedal bass build': 'stay on the home note, getting stronger',
+  'driving bass (8ths)': 'steady 8th notes, strong',
+  'heartbeat toms (mallets)': 'soft floor-tom heartbeat with mallets',
+  'light groove (cross-stick)': 'cross-stick and light hi-hat',
+  'full groove': 'full beat, a fill into the next section',
+  'anthem groove (four on the floor)': 'kick on every beat, strong',
+  'build groove': 'kick on every beat, growing louder each time',
+  'spontaneous groove': 'soft ride, follow the leader',
+  'electronic loop': 'start the loop, keep it under the band',
+  'atmospheric shimmer': 'hold a high shimmer pad',
+  'swell / riser': 'swell up into the next section',
+  'spontaneous ad lib': 'sing freely (ad lib.) over the loop',
+  'vocal layer (oohs)': 'sing soft "ooh" chords',
+  'cinematic string drive': 'short repeated notes, strong',
+};
 
 function addMoodCues(parts: Part[], plan: Plan, style: StyleDef) {
   for (const p of parts) {
@@ -843,7 +889,7 @@ function insertBreaths(p: Part, maxRun: number) {
   }
 }
 
-function genAmen(ctx: Ctx, part: Part, span: Span) {
+export function genAmen(ctx: Ctx, part: Part, span: Span) {
   const tag = ctx.plan.chords.filter((c) => c.start >= span.start - 1e-6);
   if (tag.length < 2) return;
   const lastTwo = tag.slice(-2);

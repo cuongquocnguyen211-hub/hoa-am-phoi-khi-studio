@@ -14,6 +14,8 @@ import { embedAudioIssues, describeAudioIssues, type AudioIssue } from '../src/a
 import { scoreToMusicXML } from '../src/core/musicxml-write';
 import { bandGuide } from '../src/arrange/band-guide';
 import { flGuideLines } from '../src/export/fl-studio';
+import { productionSheet } from '../src/arrange/production';
+import { en } from '../src/ui/i18n';
 import fixture from './fixtures/audio-transcription.json';
 
 // A string is "translated" if the Vietnamese differs from the English, unless
@@ -46,8 +48,15 @@ function collect(): string[] {
     out.push(a.emotion.overall.summary, a.emotion.composerIntent, a.emotion.method);
     a.emotion.phrases.forEach((p) => out.push(p.interpretation, ...p.observations));
     src.sections.forEach((s) => out.push(s.label));
-    for (const style of Object.keys(STYLES) as StyleId[]) {
-      const res = arrange(src, a, { style, instruments: STYLES[style].defaultInstruments.map((id) => ({ instrumentId: id, skill: 'intermediate' })), passes: 3, intro: true, ending: true });
+    const runs: [StyleId, string[], number][] = (Object.keys(STYLES) as StyleId[]).map((style) => [style, STYLES[style].defaultInstruments, 3]);
+    const modernAll = [...STYLES.modernWorship.defaultInstruments, 'synthBass', 'rhythmGuitar', 'electronicDrums', 'soprano', 'alto', 'tenor', 'baritoneBass', 'organ', 'violin', 'cello', 'horn'];
+    runs.push(['modernWorship', modernAll, 3], ['modernWorship', modernAll, 1], ['modernWorship', ['leadVocal', 'electricPiano', 'synthBass', 'drums'], 2]);
+    for (const [style, ids, passes] of runs) {
+      const res = arrange(src, a, { style, instruments: ids.map((id) => ({ instrumentId: id, skill: 'intermediate' })), passes, intro: true, ending: true });
+      const ps = productionSheet(res.score);
+      out.push(en('Tempo {bpm} BPM: quarter note {q} ms · dotted 8th {d8} ms · 8th note {e} ms · reverb pre-delay {pd} ms', { bpm: ps.tempo, q: ps.quarter, d8: ps.dotted8, e: ps.eighth, pd: ps.preDelay }));
+      ps.rows.forEach((r) => out.push(r.pan, r.level, r.eq, r.dynamics, r.space));
+      out.push(...ps.bus, ...ps.master, ...ps.live);
       out.push(...res.notes);
       res.score.sections.forEach((s) => out.push(s.label));
       res.score.parts.forEach((p) => { out.push(p.name, ...Object.values(p.roleBySection ?? {}), ...p.texts.map((x) => x.text)); });
@@ -72,7 +81,7 @@ describe('Vietnamese covers generated text', () => {
     setLang('vi');
     const missing = all.filter((s) => wordy(s) && t(s) === s);
     expect(missing).toEqual([]);
-  });
+  }, 60000);
   it('fills gaps when notated chords cover only part of the piece', () => {
     setLang('en');
     const xml = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1">${

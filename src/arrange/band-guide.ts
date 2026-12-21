@@ -28,6 +28,8 @@ const fmt = (q: number, tempo: number) => { const s = Math.round((q * 60) / temp
 function leaderCue(prev: number | null, cur: number, kind: string, climax: boolean): string {
   if (prev === null) return kind === 'intro' ? 'Count in softly (1-2-3-4); the keys start alone.' : 'Count in softly (1-2-3-4) and start together.';
   if (kind === 'ending') return 'Slow down a little at the end; hold the last chord until the leader closes it.';
+  if (kind === 'spontaneous') return 'Spontaneous worship: the leader sings freely; the band loops the four chords and follows the leader (repeat as long as the leader wants).';
+  if (kind === 'bridge') return 'Bridge: repeat the line and build a little more each time; watch the leader for extra repeats.';
   if (climax) return 'Climax: everyone plays strong. Lift your hand high; the drums play a fill into it.';
   if (cur > prev + 1) return 'Big lift: raise your hand; the drums play a fill and the whole band comes in.';
   if (cur > prev) return 'Build: raise your hand a little; play a bit louder.';
@@ -41,7 +43,8 @@ export function bandGuide(score: Score): BandGuide {
   const rows: GuideRow[] = [];
   let prev: number | null = null;
   score.sections.forEach((s) => {
-    const kind = s.id === 'intro' ? 'intro' : s.id === 'ending' ? 'ending' : 'pass';
+    const kind = s.id === 'intro' ? 'intro' : s.id === 'ending' ? 'ending' : s.id.startsWith('spont-') ? 'spontaneous' : 'pass';
+    const cueKind = s.id === 'spont-0' ? 'spontaneous' : s.id === 'bridge-0' ? 'bridge' : kind === 'spontaneous' ? 'pass' : kind;
     const level = s.intensity ?? 3;
     const climax = !!s.climax;
     const mood = moodOf({ intensity: level, kind, isClimax: climax });
@@ -62,7 +65,7 @@ export function bandGuide(score: Score): BandGuide {
     }
     rows.push({
       letter: s.rehearsal ?? '', label: s.label, bars: `m. ${score.measures[s.measureFrom]?.number}–${score.measures[s.measureTo]?.number}`, time: fmt(s.start, score.tempo),
-      level, mood, cue: leaderCue(prev, level, kind, mood === 'CLIMAX'), players, resting, chords: bars.join(' | '),
+      level, mood, cue: leaderCue(prev, level, cueKind, mood === 'CLIMAX'), players, resting, chords: bars.join(' | '),
     });
     prev = level;
   });

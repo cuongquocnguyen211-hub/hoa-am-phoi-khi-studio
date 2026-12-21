@@ -144,6 +144,10 @@ label.check { display: inline-flex; align-items: center; gap: .4rem; }
 /* ---------- mixer / qc / export / files ---------- */
 .mixer { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
 .mixer li { display: grid; grid-template-columns: 1fr auto auto minmax(90px, 2fr); gap: .5rem; align-items: center; }
+.table-wrap { overflow-x: auto; }
+.mix-sheet { border-collapse: collapse; width: 100%; font-size: .82rem; }
+.mix-sheet th, .mix-sheet td { text-align: left; vertical-align: top; padding: .35rem .45rem; border-bottom: 1px solid var(--line, #ddd); }
+.mix-sheet td:first-child { font-weight: 600; white-space: nowrap; }
 .mx-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qc { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; } .qc li { border-left: 3px solid var(--line); padding: .3rem .6rem; display: grid; gap: .2rem; }
 .qc-error { border-color: var(--bad) !important; } .qc-warning { border-color: var(--warn) !important; }

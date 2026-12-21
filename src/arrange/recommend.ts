@@ -25,6 +25,16 @@ export function recommendInstruments(analysis: Analysis, style: StyleId, context
     if (style === 'classical' || style === 'acoustic') { ids.add('flute'); why.flute = 'Light, airy countermelodies suit the peaceful character.'; }
   }
   if (top.includes('joy') && (style === 'gospel' || style === 'band' || style === 'worship')) { ids.add('percussion'); why.percussion = 'Shaker/tambourine lift the joyful sections.'; }
+  if (style === 'modernWorship') {
+    why.synthPad = 'Pad in the song key: the atmospheric floor of modern worship, held through the chord changes.';
+    why.atmosphere = 'Shimmer and swells open the space in the intro and lift the band into the big sections.';
+    why.electricGuitar = 'Ambient guitar: volume swells and a dotted-8th delay give width and movement without covering the vocal.';
+    why.leadGuitar = 'Plays the melodic hook in the intro and interlude and a soaring line over the final chorus.';
+    why.electricPiano = 'Gospel warmth: 7th and 9th colors and soft syncopated comping.';
+    why.backingVocals = 'Harmony from the chorus onward makes the congregation feel carried.';
+    if (top.includes('triumph') || top.includes('joy')) { ids.add('rhythmGuitar'); why.rhythmGuitar = 'Driving 8ths give the anthem chorus and the bridge build their weight.'; }
+    if (top.includes('peace') || top.includes('reverence') || top.includes('intimacy') || top.includes('longing')) { ids.add('synthBass'); why.synthBass = 'A sub bass carries the quiet verses and the first bridge build without busy playing.'; }
+  }
   if (context === 'worship-service' && !['leadVocal', 'soprano'].some((x) => ids.has(x))) ids.add('leadVocal');
   if (analysis.melody.range[1] - analysis.melody.range[0] > 14) why.leadVocal = 'Melody range is wide; a lead singer (or soprano section) should carry it.';
   const roleText = (id: string) => {

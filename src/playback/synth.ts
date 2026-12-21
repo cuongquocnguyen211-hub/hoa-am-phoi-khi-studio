@@ -95,6 +95,7 @@ export function playDrum(ctx: BaseAudioContext, out: AudioNode, t: number, s: Dr
     case 'crash': f.type = 'highpass'; f.frequency.value = 4000; len = 1.6; break;
     case 'shaker': f.type = 'highpass'; f.frequency.value = 8000; len = 0.06; break;
     case 'tambourine': f.type = 'bandpass'; f.frequency.value = 9000; len = 0.2; break;
+    case 'clap': f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.5; len = 0.14; break;
   }
   g.gain.setValueAtTime(v * (s === 'crash' || s === 'ride' ? 0.25 : s === 'snare' ? 0.5 : 0.3), t);
   g.gain.exponentialRampToValueAtTime(0.001, t + len);
@@ -120,5 +121,5 @@ export const SOUNDFONT_NAME: Record<string, string> = {
   piano: 'acoustic_grand_piano', organ: 'church_organ', acousticGuitar: 'acoustic_guitar_steel', electricGuitar: 'electric_guitar_clean',
   bass: 'electric_bass_finger', violin: 'violin', violin2: 'violin', viola: 'viola', cello: 'cello', contrabass: 'contrabass', strings: 'string_ensemble_1',
   flute: 'flute', oboe: 'oboe', clarinet: 'clarinet', altoSax: 'alto_sax', trumpet: 'trumpet', horn: 'french_horn', trombone: 'trombone',
-  synthPad: 'pad_2_warm', leadVocal: 'voice_oohs', backingVocals: 'voice_oohs', soprano: 'choir_aahs', alto: 'choir_aahs', tenor: 'choir_aahs', baritoneBass: 'choir_aahs',
+  synthPad: 'pad_2_warm', electricPiano: 'electric_piano_1', synthBass: 'synth_bass_1', leadGuitar: 'overdriven_guitar', rhythmGuitar: 'overdriven_guitar', atmosphere: 'pad_7_halo', leadVocal: 'voice_oohs', backingVocals: 'voice_oohs', soprano: 'choir_aahs', alto: 'choir_aahs', tenor: 'choir_aahs', baritoneBass: 'choir_aahs',
 };

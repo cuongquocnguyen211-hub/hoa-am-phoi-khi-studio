@@ -7,12 +7,14 @@ import { flStudioPackage } from '../export/fl-studio';
 import { chordChart, chordPro, performanceInstructions } from '../arrange/instructions';
 import type { StyleId } from '../arrange/styles';
 import { INSTRUMENTS } from '../arrange/instruments';
+import { productionSheet } from '../arrange/production';
 import type { MixState } from '../playback/player';
 import { Card, Empty } from './common';
 
 export function MixerView({ score, mix, onMix, realistic, setRealistic, fontStatus }: { score: Score | null; mix: MixState[]; onMix: (i: number, m: Partial<MixState>) => void; realistic: boolean; setRealistic: (v: boolean) => void; fontStatus: string }) {
   if (!score) return <Empty>{t('Generate an arrangement to use the mixer.')}</Empty>;
   return (
+    <>
     <Card title={t('Mixer')} actions={<label className="check"><input type="checkbox" checked={realistic} onChange={(e) => setRealistic(e.target.checked)} /> {t('Realistic sounds')}</label>}>
       <p className="muted small">{t(fontStatus)}</p>
       <ul className="mixer">{score.parts.map((p, i) => {
@@ -27,6 +29,30 @@ export function MixerView({ score, mix, onMix, realistic, setRealistic, fontStat
         );
       })}</ul>
       <p className="muted small">{t('Solo several parts to hear combinations (e.g. piano + bass + drums). Mute/solo/volume also apply to WAV/MP3 export.')}</p>
+    </Card>
+    <ProductionCard score={score} />
+    </>
+  );
+}
+
+/** Starting points for recording, mixing and live sound (stereo position, EQ, dynamics, reverb/delay from the tempo). */
+function ProductionCard({ score }: { score: Score }) {
+  const ps = productionSheet(score);
+  return (
+    <Card title={t('Production & mix sheet')}>
+      <p className="muted small">{t('Tempo {bpm} BPM: quarter note {q} ms · dotted 8th {d8} ms · 8th note {e} ms · reverb pre-delay {pd} ms', { bpm: ps.tempo, q: ps.quarter, d8: ps.dotted8, e: ps.eighth, pd: ps.preDelay })}</p>
+      <div className="table-wrap">
+        <table className="mix-sheet">
+          <thead><tr><th>{t('Part')}</th><th>{t('pan')}</th><th>{t('Level')}</th><th>EQ</th><th>{t('Dynamics')}</th><th>{t('Space')}</th></tr></thead>
+          <tbody>{ps.rows.map((r) => (
+            <tr key={r.partId}><td>{t(r.name)}</td><td>{t(r.pan)}</td><td>{t(r.level)}</td><td>{t(r.eq)}</td><td>{t(r.dynamics)}</td><td>{t(r.space)}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <h4>{t('Mix bus')}</h4><ul className="small">{ps.bus.map((x) => <li key={x}>{t(x)}</li>)}</ul>
+      <h4>{t('Mastering')}</h4><ul className="small">{ps.master.map((x) => <li key={x}>{t(x)}</li>)}</ul>
+      <h4>{t('Live sound in church')}</h4><ul className="small">{ps.live.map((x) => <li key={x}>{t(x)}</li>)}</ul>
+      <p className="muted small">{t('These are professional starting points; adjust them by ear in your room and your recording software.')}</p>
     </Card>
   );
 }

@@ -13,6 +13,7 @@ import { transcriptionToScore, type Transcription } from '../src/audio/to-score'
 import { embedAudioIssues, describeAudioIssues, type AudioIssue } from '../src/audio/review';
 import { scoreToMusicXML } from '../src/core/musicxml-write';
 import { bandGuide } from '../src/arrange/band-guide';
+import { flGuideLines } from '../src/export/fl-studio';
 import fixture from './fixtures/audio-transcription.json';
 
 // A string is "translated" if the Vietnamese differs from the English, unless
@@ -53,6 +54,7 @@ function collect(): string[] {
       qualityCheck(res.score).forEach((q) => out.push(q.category, q.message, ...(q.suggestion ? [q.suggestion] : [])));
       buildTimeline(res.score).forEach((r) => r.cells.forEach((c) => out.push(c.role, ...c.events)));
       recommendInstruments(a, style).forEach((r) => out.push(r.role, r.why));
+      out.push(...flGuideLines(res.score).filter(Boolean));
       const g = bandGuide(res.score);
       out.push(g.facts, ...g.howTo);
       g.rows.forEach((r) => out.push(r.label, r.bars, r.mood, r.cue, ...r.players.map((p) => p.action)));

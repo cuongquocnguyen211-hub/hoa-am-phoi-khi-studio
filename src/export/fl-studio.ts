@@ -87,16 +87,74 @@ export function flStudioMidi(score: Score, partIds?: string[], translate?: (s: s
     track.name = tr.name;
     track.channel = tr.channel;
     track.instrument.number = tr.program;
-    for (const n of p.notes) {
-      const m = n.drum ? DRUM_MIDI[n.drum] : n.midi;
-      if (m === null || m === undefined || m < 0 || m > 127) continue;
-      const start = Math.round(n.start * FL_PPQ + off);
-      // a few ticks of air so repeated notes of the same pitch never overlap in FL's piano roll
-      const len = Math.max(30, Math.round(n.dur * FL_PPQ) - (tr.drums ? 0 : 6));
-      track.addNote({ midi: m, ticks: start, durationTicks: tr.drums ? Math.min(len, FL_PPQ / 2) : len, velocity: Math.min(127, Math.max(1, n.velocity ?? 80)) / 127 });
-    }
+    const notes = cleanNotes(p.notes.map((n) => ({ midi: n.drum ? DRUM_MIDI[n.drum] : n.midi, start: Math.round(n.start * FL_PPQ + off), end: Math.round((n.start + n.dur) * FL_PPQ + off), vel: n.velocity ?? 80 })), tr.drums);
+    for (const n of notes) track.addNote({ midi: n.midi, ticks: n.start, durationTicks: n.end - n.start, velocity: n.vel / 127 });
+    if (p.instrumentId === 'piano' && notes.length) for (const c of pedalPlan(score, off, notes)) track.addCC({ number: 64, ticks: c.ticks, value: c.down ? 1 : 0 });
   }
   return midi.toArray();
+}
+
+interface RawNote { midi: number | null | undefined; start: number; end: number; vel: number }
+interface MidiNote { midi: number; start: number; end: number; vel: number }
+
+/** Shortest note FL keeps audible; space left between two strikes of the same key. */
+const MIN_TICKS = 30;
+const RESTRIKE_GAP = 6;
+
+/**
+ * Make the note list safe for a MIDI channel. Two notes of the same pitch that
+ * overlap on one channel make the first note-off silence the second (a piano
+ * right hand holding G while the left hand plays G breaks off the held note),
+ * which is heard as stuttering. Same-pitch notes are therefore never allowed
+ * to overlap: a note struck again while it still sounds is cut just before the
+ * new strike, and the new strike keeps sounding as long as either note would
+ * have (one key, held). Notes struck together are merged. Drum hits are short
+ * fixed-length triggers.
+ */
+export function cleanNotes(raw: RawNote[], drums: boolean, ppq = FL_PPQ): MidiNote[] {
+  const valid: MidiNote[] = [];
+  for (const n of raw) {
+    if (n.midi === null || n.midi === undefined || n.midi < 0 || n.midi > 127) continue;
+    const vel = Math.min(127, Math.max(1, Math.round(n.vel)));
+    const end = drums ? n.start + Math.min(ppq / 2, Math.max(MIN_TICKS, n.end - n.start)) : Math.max(n.end, n.start + MIN_TICKS);
+    valid.push({ midi: n.midi, start: Math.max(0, n.start), end, vel });
+  }
+  valid.sort((a, b) => a.midi - b.midi || a.start - b.start);
+  const out: MidiNote[] = [];
+  let prev: MidiNote | null = null;
+  for (const n of valid) {
+    if (prev && prev.midi === n.midi && n.start < prev.end + RESTRIKE_GAP) {
+      if (n.start - prev.start < MIN_TICKS + RESTRIKE_GAP) {
+        // struck (almost) together: one note, the longer and louder of the two
+        prev.end = Math.max(prev.end, n.end);
+        prev.vel = Math.max(prev.vel, n.vel);
+        continue;
+      }
+      const hold = Math.max(prev.end, n.end);
+      prev.end = n.start - RESTRIKE_GAP;
+      n.end = drums ? n.end : hold;
+    }
+    out.push(n);
+    prev = n;
+  }
+  return out.sort((a, b) => a.start - b.start || a.midi - b.midi);
+}
+
+/**
+ * Sustain pedal (CC64) for piano, the way a pianist pedals: legato pedal that
+ * changes on every chord (lift on the new chord, press again just after it),
+ * or on every bar when the song has no chord symbols. Without it, broken-chord
+ * accompaniment sounds dry and choppy on any sampled piano.
+ */
+export function pedalPlan(score: Score, off: number, notes: MidiNote[], ppq = FL_PPQ): { ticks: number; down: boolean }[] {
+  const first = notes[0].start;
+  const last = Math.max(...notes.map((n) => n.end));
+  const src = score.chords.length ? score.chords.map((c) => c.start) : score.measures.map((m) => m.start);
+  const changes = [...new Set(src.map((q) => Math.round(q * ppq + off)))].filter((t) => t > first && t < last).sort((a, b) => a - b);
+  const out: { ticks: number; down: boolean }[] = [{ ticks: first + 10, down: true }];
+  for (const t of changes) out.push({ ticks: t, down: false }, { ticks: t + 20, down: true });
+  out.push({ ticks: last, down: false });
+  return out;
 }
 
 const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];

@@ -6,7 +6,7 @@ import { analyzeScore } from '../src/analysis/analyze';
 import { arrange } from '../src/arrange/arranger';
 import { STYLES, type StyleId } from '../src/arrange/styles';
 import { DRUM_MIDI, INSTRUMENTS } from '../src/arrange/instruments';
-import { asciiName, flGuideLines, flPlan, flStudioMidi, flStudioPackage, FL_PPQ, pickupPad } from '../src/export/fl-studio';
+import { asciiName, cleanNotes, flGuideLines, flPlan, flStudioMidi, flStudioPackage, FL_PPQ, pickupPad } from '../src/export/fl-studio';
 import { localizeScore, setLang, t } from '../src/ui/i18n';
 import { VI_FL } from '../src/ui/i18n-fl';
 import type { Score } from '../src/core/model';
@@ -39,11 +39,45 @@ describe('Export for FL Studio', () => {
       if (inst.family === 'drums' || inst.family === 'percussion') expect(tr.channel).toBe(9);
       else { expect(tr.channel).not.toBe(9); expect(tr.instrument.number).toBe(inst.gmProgram); }
       const sounding = p.notes.filter((n) => (n.drum ? DRUM_MIDI[n.drum] : n.midi) != null).length;
-      expect(tr.notes.length, p.name).toBe(sounding);
+      // same-pitch notes struck together are merged, never added
+      expect(tr.notes.length, p.name).toBeLessThanOrEqual(sounding);
+      expect(tr.notes.length, p.name).toBeGreaterThan(sounding * 0.9);
     });
     // every melodic instrument gets its own channel (fewer than 16 parts)
     const melodic = m.tracks.filter((x) => x.notes.length && x.channel !== 9).map((x) => x.channel);
     expect(new Set(melodic).size).toBe(melodic.length);
+  });
+
+  it('never lets two notes of the same pitch overlap on one channel (no stutter in FL)', () => {
+    for (const style of Object.keys(STYLES) as StyleId[]) {
+      const m = new Midi(flStudioMidi(band(style)));
+      for (const tr of m.tracks) {
+        const by = new Map<number, { ticks: number; durationTicks: number }[]>();
+        for (const n of tr.notes) by.set(n.midi, [...(by.get(n.midi) ?? []), n]);
+        for (const [pitch, arr] of by) {
+          arr.sort((a, b) => a.ticks - b.ticks);
+          for (let i = 1; i < arr.length; i++) expect(arr[i].ticks, `${style} ${tr.name} ${pitch}`).toBeGreaterThanOrEqual(arr[i - 1].ticks + arr[i - 1].durationTicks);
+        }
+      }
+    }
+  });
+
+  it('keeps a held note sounding when the other hand strikes the same key', () => {
+    const notes = cleanNotes([{ midi: 55, start: 0, end: 1440, vel: 70 }, { midi: 55, start: 240, end: 480, vel: 60 }, { midi: 60, start: 0, end: 240, vel: 50 }, { midi: 60, start: 0, end: 480, vel: 80 }], false);
+    expect(notes).toEqual([
+      { midi: 55, start: 0, end: 234, vel: 70 }, { midi: 60, start: 0, end: 480, vel: 80 }, { midi: 55, start: 240, end: 1440, vel: 60 },
+    ]);
+  });
+
+  it('pedals the piano on every chord change', () => {
+    const s = band('faithful');
+    const m = new Midi(flStudioMidi(s));
+    const piano = m.tracks.find((x) => x.name === 'Piano')!;
+    const ped = piano.controlChanges[64] ?? [];
+    expect(ped.length).toBeGreaterThan(4);
+    expect(ped[0].value).toBe(1);
+    expect(ped[ped.length - 1].value).toBe(0);
+    for (const tr of m.tracks) if (tr.name !== 'Piano') expect(tr.controlChanges[64] ?? []).toEqual([]);
   });
 
   it('marks every section and the climax, in order', () => {

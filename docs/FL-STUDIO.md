@@ -53,3 +53,7 @@ Nếu bài hát bắt đầu bằng **ô nhịp lấy đà** (vài nốt trướ
 - **Không có tiếng:** kiểm tra Channel type đã chọn **FLEX** chưa; nếu chọn MIDI Out thì phải có đàn/thiết bị MIDI ngoài.
 - **Các nhạc cụ đều nghe như piano:** mở lại file và chọn Channel type **FLEX**, hoặc tự thay nhạc cụ bằng **Replace**.
 - **Nhịp bị lệch so với sơ đồ:** mở lại file, bỏ dấu **Realign events**.
+- **Tiếng bị giật, ngắt quãng ("dựt dựt"):**
+  1. Xuất lại gói từ ứng dụng (bản từ 21/12/2026 trở đi). Bản này sửa lỗi hai nốt cùng cao độ chồng lên nhau làm nốt đang ngân bị tắt ngang, và thêm pedal cho piano.
+  2. Trong FL: **Options → Audio settings** → Device chọn **FL Studio ASIO** (không chọn "Primary Sound Driver") → kéo **Buffer length** lên khoảng 20–40 ms (1024–2048 samples).
+  3. Nếu máy vẫn yếu: bấm chuột phải vào channel trống, đàn dây… → **Replace** bằng nhạc cụ nhẹ hơn, hoặc tắt (mute) bớt nhạc cụ khi nghe thử.

@@ -4,6 +4,7 @@ import { DRUM_MIDI, INSTRUMENTS } from '../arrange/instruments';
 import { playDrum, synthVoice } from '../playback/synth';
 import { scoreToMusicXML } from '../core/musicxml-write';
 import JSZip from 'jszip';
+import { cleanNotes, pedalPlan } from './fl-studio';
 
 export function download(data: Blob | string, filename: string, mime = 'application/octet-stream') {
   const blob = typeof data === 'string' ? new Blob([data], { type: mime }) : data;
@@ -24,7 +25,6 @@ export function scoreToMidi(score: Score, partIds?: string[]): Uint8Array {
   midi.header.setTempo(score.tempo);
   midi.header.timeSignatures.push({ ticks: 0, timeSignature: [score.beats, score.beatType] });
   midi.header.name = score.title;
-  const spq = 60 / score.tempo;
   let ch = 0;
   score.parts.forEach((p) => {
     if (partIds && !partIds.includes(p.id)) return;
@@ -34,11 +34,11 @@ export function scoreToMidi(score: Score, partIds?: string[]): Uint8Array {
     const isDrum = inst?.family === 'drums' || inst?.family === 'percussion';
     if (isDrum) track.channel = 9;
     else { track.channel = ch === 9 ? ++ch : ch; ch = (ch + 1) % 16; track.instrument.number = inst?.gmProgram ?? 0; }
-    for (const n of p.notes) {
-      const m = n.drum ? DRUM_MIDI[n.drum] : n.midi;
-      if (m === null || m === undefined) continue;
-      track.addNote({ midi: m, time: n.start * spq, duration: Math.max(0.05, n.dur * spq * 0.98), velocity: (n.velocity ?? 80) / 127 });
-    }
+    // same cleaning as the FL Studio export: no same-pitch overlaps (they cut held notes off), piano pedal
+    const ppq = midi.header.ppq;
+    const notes = cleanNotes(p.notes.map((n) => ({ midi: n.drum ? DRUM_MIDI[n.drum] : n.midi, start: Math.round(n.start * ppq), end: Math.round((n.start + n.dur) * ppq), vel: n.velocity ?? 80 })), isDrum, ppq);
+    for (const n of notes) track.addNote({ midi: n.midi, ticks: n.start, durationTicks: n.end - n.start, velocity: n.vel / 127 });
+    if (p.instrumentId === 'piano' && notes.length) for (const c of pedalPlan(score, 0, notes, ppq)) track.addCC({ number: 64, ticks: c.ticks, value: c.down ? 1 : 0 });
   });
   return midi.toArray();
 }

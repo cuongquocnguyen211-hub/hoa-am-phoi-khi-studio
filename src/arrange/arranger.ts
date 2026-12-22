@@ -70,15 +70,21 @@ export function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyr
   const from = src === ctx.plan.melody && span.kind === 'pass' && span.pass === 0 && span.firstOfPass ? 0 : span.start;
   const notes = melIn(ctx, from, span.end, src);
   if (!notes.length) return;
-  // choose one octave shift for the whole phrase (keeps contour intact)
-  const lo = Math.min(...notes.map((n) => n.midi as number));
-  const hi = Math.max(...notes.map((n) => n.midi as number));
-  let best = 0;
-  let bestBad = Infinity;
-  for (const sh of [-24, -12, 0, 12, 24]) {
-    const bad = Math.max(0, inst.comfortable[0] - (lo + sh)) + Math.max(0, hi + sh - inst.comfortable[1]);
-    if (bad < bestBad || (bad === bestBad && Math.abs(sh) < Math.abs(best))) { bestBad = bad; best = sh; }
-  }
+  // One octave shift for the whole phrase keeps its contour. Singers get one shift for the
+  // whole song, so the tune never jumps an octave between lines (unless it cannot fit at all).
+  const shiftFor = (line: Note[]) => {
+    const lo = Math.min(...line.map((n) => n.midi as number));
+    const hi = Math.max(...line.map((n) => n.midi as number));
+    let shift = 0;
+    let bestBad = Infinity;
+    for (const sh of [-24, -12, 0, 12, 24]) {
+      const bad = Math.max(0, inst.comfortable[0] - (lo + sh)) + Math.max(0, hi + sh - inst.comfortable[1]);
+      if (bad < bestBad || (bad === bestBad && Math.abs(sh) < Math.abs(shift))) { bestBad = bad; shift = sh; }
+    }
+    return { shift, fits: lo + shift >= inst.full[0] && hi + shift <= inst.full[1] };
+  };
+  const whole = inst.family === 'voice' ? shiftFor(src) : null;
+  const best = whole?.fits ? whole.shift : shiftFor(notes).shift;
   for (const n of notes) push(part, { start: n.start, dur: Math.min(n.dur, span.end - n.start), midi: (n.midi as number) + best, ...(keepLyrics ? lyricFields(n) : {}), artic: n.artic, staff: 1 });
 }
 

@@ -133,5 +133,22 @@ export const VI_BAND: Record<string, string> = {
   'Which score': 'Bản nhạc nào', 'Original (read from the file) – to correct wrong notes': 'Bản gốc (đọc từ file) – để sửa nốt đọc sai',
   'You are looking at the original as it was read from the file. Compare it with the printed page and correct wrong notes with "Edit notes"; then press "Arrange again".':
     'Bạn đang xem bản gốc như đã đọc từ file. Hãy so với bản in và sửa nốt sai bằng "Sửa nốt"; sau đó bấm "Phối lại".',
+  '"~" puts two words on one note (nơi~đây). Verse numbers and "ĐK:" may be typed; they take no note.': '"~" đặt hai chữ vào một nốt (nơi~đây). Có thể gõ số lời và "ĐK:"; chúng không chiếm nốt nào.',
+  'Not saved: line {n} has more words than notes, so its last words would be lost ({w}). Join syllables sung on one note with "~", remove an extra "_" or "*", or add the missing notes in Score & Parts.':
+    'Chưa lưu: dòng {n} có nhiều chữ hơn số nốt nên những chữ cuối sẽ bị mất ({w}). Hãy nối các chữ hát trên cùng một nốt bằng "~", bớt "_" hoặc "*" thừa, hoặc thêm nốt còn thiếu trong Tổng phổ & bè.',
+  'Check of the arranged score': 'Kiểm tra lời ca trong bản phối', '{n} to check': '{n} chỗ cần kiểm tra', 'all correct': 'đúng hết',
+  'All {n} syllables of the song are printed under their own notes, in {p} vocal part(s).': 'Cả {n} âm tiết của bài hát đều nằm đúng dưới nốt của mình, trong {p} bè hát.',
+  'Melody with the words, as printed': 'Giai điệu kèm lời ca, như khi in',
+  'lyrics': 'lời ca',
+  'Lyrics: all {n} syllables of the song are printed under their own notes.': 'Lời ca: cả {n} âm tiết của bài hát đều nằm đúng dưới nốt của mình.',
+  'Correct the words in the Lyrics tab, then press "Arrange again".': 'Hãy sửa lời trong mục Lời ca, rồi bấm "Phối lại".',
+  'Original, line {n}: check the hyphen at "{w}".': 'Bản gốc, dòng {n}: hãy kiểm tra dấu gạch nối ở chữ "{w}".',
+  'No part of this arrangement carries the words. Add a lead vocal or a choir and arrange again.': 'Bản phối này không có bè nào mang lời ca. Hãy thêm bè hát chính hoặc ca đoàn rồi phối lại.',
+  'Line {n} ("{w}…") is not printed in this arrangement. Choose more verses / passes, or arrange again.': 'Dòng {n} ("{w}…") không được in trong bản phối này. Hãy chọn thêm số lời / số lần hát, hoặc phối lại.',
+  'Line {n}: the song has "{a}" on this note, the score has "{b}".': 'Dòng {n}: ở nốt này bài hát có chữ "{a}", bản phối có chữ "{b}".',
+  'Line {n}: "{w}" is on a different note than in the song.': 'Dòng {n}: chữ "{w}" nằm trên nốt khác với bài hát.',
+  '{p}: "{b}" is printed where the melody sings "{a}".': '{p}: in chữ "{b}" ở chỗ giai điệu hát "{a}".',
+  'The repeated passage has {n} more lyric line(s) than times it is played; those lines were left out. Add them in the Lyrics tab.':
+    'Đoạn nhắc lại có nhiều hơn {n} dòng lời so với số lần chơi; các dòng đó chưa được đưa vào. Hãy thêm chúng trong mục Lời ca.',
   'Lyrics & chords': 'Lời ca & hợp âm', 'Melody & lyrics': 'Giai điệu & lời ca',
 };

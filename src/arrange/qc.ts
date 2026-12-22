@@ -3,10 +3,11 @@ import { measureAt } from '../core/model';
 import { mod12, midiName } from '../core/theory';
 import { INSTRUMENTS, fitRange } from './instruments';
 import { checkSATB } from './satb';
+import { checkLyrics } from '../core/lyric-check';
 
 export interface QCIssue {
   severity: 'error' | 'warning' | 'info';
-  category: 'range' | 'transposition' | 'voice-leading' | 'rhythm' | 'balance' | 'playability' | 'vocal' | 'emotion' | 'notation';
+  category: 'range' | 'transposition' | 'voice-leading' | 'rhythm' | 'balance' | 'playability' | 'vocal' | 'emotion' | 'notation' | 'lyrics';
   partId?: string;
   partName?: string;
   measure?: number;
@@ -15,8 +16,13 @@ export interface QCIssue {
   fixable?: 'range';
 }
 
-export function qualityCheck(score: Score): QCIssue[] {
+export function qualityCheck(score: Score, source?: Score | null): QCIssue[] {
   const issues: QCIssue[] = [];
+  if (source) {
+    const ly = checkLyrics(source, score);
+    for (const p of ly.problems.slice(0, 20)) issues.push({ severity: 'warning', category: 'lyrics', measure: p.measure, message: p.message, suggestion: 'Correct the words in the Lyrics tab, then press "Arrange again".' });
+    if (ly.syllables && !ly.problems.length) issues.push({ severity: 'info', category: 'lyrics', message: `Lyrics: all ${ly.syllables} syllables of the song are printed under their own notes.` });
+  }
   const mNum = (t: number) => score.measures[measureAt(score, t)]?.number;
   for (const p of score.parts) {
     const inst = INSTRUMENTS[p.instrumentId];

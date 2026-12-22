@@ -1,3 +1,4 @@
+import { wordJoiner } from '../core/lyrics';
 import type { Part, Score } from '../core/model';
 import { chordName, keyName, tonicFromFifths } from '../core/theory';
 import { INSTRUMENTS } from './instruments';
@@ -101,6 +102,7 @@ export function chordPro(score: Score): string {
   const mel = score.parts.find((p) => p.notes.some((n) => n.lyric));
   const out = [`{title: ${score.title}}`, score.composer ? `{artist: ${score.composer}}` : '', `{tempo: ${score.tempo}}`, `{time: ${score.beats}/${score.beatType}}`, ''];
   if (!mel) return out.join('\n') + `\n(${t('no lyrics in this score')})`;
+  const joiner = wordJoiner(mel.notes, 0);
   let line = '';
   let ci = 0;
   const chords = score.chords;
@@ -111,7 +113,7 @@ export function chordPro(score: Score): string {
     let prefix = '';
     while (ci < chords.length && chords[ci].start <= n.start + 1e-6) { prefix += `[${chordName(chords[ci], score.keyFifths)}]`; ci++; }
     if (!n.lyric) { line += prefix; continue; }
-    const sep = n.lyricSyllabic === 'begin' || n.lyricSyllabic === 'middle' ? '' : ' ';
+    const sep = n.lyricSyllabic === 'begin' || n.lyricSyllabic === 'middle' ? joiner : ' ';
     line += `${prefix}${n.lyric}${sep}`;
   }
   if (line) out.push(line.trim());

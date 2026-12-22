@@ -1,25 +1,20 @@
 import type { ChordSymbol, Mode, Note, Score, Section } from '../core/model';
 import { chordPcs, mod12 } from '../core/theory';
+import { hasLyrics, liftLyrics, singableNotes } from '../core/lyrics';
 
 /** Pick the melody: a part with lyrics, a vocal/soprano part, else the top line (skyline) of the first part. */
 export function extractMelody(score: Score): { partIndex: number; notes: Note[] } {
-  let idx = score.parts.findIndex((p) => p.notes.some((n) => n.lyric));
+  let idx = score.parts.findIndex((p) => p.notes.some(hasLyrics));
   if (idx < 0) idx = score.parts.findIndex((p) => ['leadVocal', 'soprano', 'violin', 'flute'].includes(p.instrumentId));
   if (idx < 0) idx = 0;
   const part = score.parts[idx];
   if (!part) return { partIndex: -1, notes: [] };
-  const staff1 = part.notes.filter((n) => n.midi !== null && (n.staff ?? 1) === 1 && !n.drum);
-  // skyline: highest note at each onset, truncated by the next onset
-  const byStart = new Map<number, Note>();
-  for (const n of staff1) {
-    const k = Math.round(n.start * 48) / 48;
-    const cur = byStart.get(k);
-    if (!cur || (n.midi as number) > (cur.midi as number)) byStart.set(k, n);
-  }
-  const starts = [...byStart.keys()].sort((a, b) => a - b);
-  const notes = starts.map((s, i) => {
-    const n = { ...byStart.get(s)! };
-    const next = starts[i + 1];
+  // skyline: the top line of the staff, truncated by the next onset, with the words of its chord
+  const own = part.notes.map((n) => ({ ...n }));
+  liftLyrics(own);
+  const top = singableNotes(own);
+  const notes = top.map((n, i) => {
+    const next = top[i + 1]?.start;
     if (next !== undefined && n.start + n.dur > next) n.dur = next - n.start;
     return n;
   });

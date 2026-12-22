@@ -1,4 +1,4 @@
-import { getSyl } from './lyrics';
+import { getSyl, hasLyrics } from './lyrics';
 import type { Note, Part, Score } from './model';
 import { DUR_NAMES, KIND_FOR_QUALITY, mod12, spellMidi, PC_NAMES_SHARP, PC_NAMES_FLAT } from './theory';
 import { DRUM_DISPLAY, DRUM_MIDI, INSTRUMENTS, type Clef } from '../arrange/instruments';
@@ -257,8 +257,9 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
               const tieStop = k > 0 || tiedFromBefore;
               const tieStart = k < pieces.length - 1 || tiedAfter;
               const [type, dots] = typeFor(d);
+              const worded = cl.notes.find(hasLyrics); // the words of a chord belong to its first <note>
               cl.notes.forEach((n, ni) => {
-                out.push(noteXml(n, ni > 0, d, type, dots, vnum, staves > 1 ? staff : 0, tieStart, tieStop, fifths, transpose, isDrum, pi, k === 0 && !tiedFromBefore));
+                out.push(noteXml(n, ni > 0, d, type, dots, vnum, staves > 1 ? staff : 0, tieStart, tieStop, fifths, transpose, isDrum, pi, k === 0 && !tiedFromBefore, worded));
               });
               p += d;
             });
@@ -284,7 +285,7 @@ function offsetXml(q: number) {
 }
 
 function noteXml(n: Note, chord: boolean, d: number, type: string, dots: number, voice: number, staff: number, tieStart: boolean, tieStop: boolean,
-  fifths: number, transpose: number, isDrum: boolean, pi: number, firstPiece: boolean) {
+  fifths: number, transpose: number, isDrum: boolean, pi: number, firstPiece: boolean, worded?: Note) {
   const parts: string[] = ['<note>'];
   if (chord) parts.push('<chord/>');
   if (isDrum) {
@@ -317,11 +318,11 @@ function noteXml(n: Note, chord: boolean, d: number, type: string, dots: number,
   }
   if (!chord && n.artic?.includes('fermata') && !tieStart) notations.push('<fermata type="upright"/>');
   if (notations.length) parts.push(`<notations>${notations.join('')}</notations>`);
-  if (firstPiece && !chord) {
-    const lines = 1 + (n.moreLyrics?.length ?? 0);
+  if (firstPiece && !chord && worded) {
+    const lines = 1 + (worded.moreLyrics?.length ?? 0);
     for (let l = 0; l < lines; l++) {
-      const s = getSyl(n, l);
-      if (s) parts.push(`<lyric number="${l + 1}"><syllabic>${s.syllabic}</syllabic><text>${esc(s.text)}</text>${s.extend ? '<extend/>' : ''}</lyric>`);
+      const s = getSyl(worded, l);
+      if (s) parts.push(`<lyric number="${l + 1}"><syllabic>${s.syllabic}</syllabic><text>${esc(s.text)}</text>${s.extend && (s.syllabic === 'single' || s.syllabic === 'end') ? '<extend/>' : ''}</lyric>`);
     }
   }
   parts.push('</note>');

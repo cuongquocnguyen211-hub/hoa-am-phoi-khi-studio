@@ -9,27 +9,30 @@ import JSZip from 'jszip';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import type { Part, Score } from '../core/model';
 import { scoreToMusicXML } from '../core/musicxml-write';
-import { getSyl, lineCount, singableNotes } from '../core/lyrics';
+import { getSyl, lineCount, singableNotes, wordJoiner } from '../core/lyrics';
 import { chordName } from '../core/theory';
 import { INSTRUMENTS } from '../arrange/instruments';
 import { bandGuide, type BandGuide } from '../arrange/band-guide';
 import { t, localizeScore } from '../ui/i18n';
 import { safeName } from './exporters';
+import { ENGRAVING_OPTIONS, applyEngraving, pageZoom, renderClear } from './engraving';
 
 const A4 = { w: 595.28, h: 841.89 };   // points
-const PX = 2;                             // canvas pixels per point (≈144 dpi)
+const PX = 2;                             // canvas pixels per point for text pages (≈144 dpi)
+const NOTATION_PX = 3.5;                  // notation pages (≈250 dpi): small lyrics and accents stay sharp in print
 
-type Page = HTMLCanvasElement;
+/** a text page still on its canvas, or a notation page already encoded (keeps memory low on phones) */
+type Page = HTMLCanvasElement | string;
 
 // ------------------------------------------------------------------ helpers
-function newCanvas(): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
+function newCanvas(px = PX): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
   const c = document.createElement('canvas');
-  c.width = Math.round(A4.w * PX);
-  c.height = Math.round(A4.h * PX);
+  c.width = Math.round(A4.w * px);
+  c.height = Math.round(A4.h * px);
   const g = c.getContext('2d')!;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
-  g.scale(PX, PX);
+  g.scale(px, px);
   g.textBaseline = 'alphabetic';
   return { c, g };
 }
@@ -148,6 +151,7 @@ export function lyricSheetPages(score: Score): Page[] | null {
     const rows: Word[][] = [];
     for (let l = 0; l < lines; l++) {
       const words: Word[] = [];
+      const joiner = wordJoiner(mel.notes, l);
       let cur: Word | null = null;
       let ci = 0;
       for (const n of ns) {
@@ -156,7 +160,7 @@ export function lyricSheetPages(score: Score): Page[] | null {
         const s = getSyl(n, l);
         if (!s) { if (chord && cur) cur.chord = (cur.chord ? cur.chord + ' ' : '') + chord; continue; }
         if (!cur || s.syllabic === 'single' || s.syllabic === 'begin') { cur = { text: s.text, chord: chord || undefined }; words.push(cur); }
-        else { if (chord) cur.chord = (cur.chord ?? '') + (cur.chord ? ' ' : '') + chord; cur.text += s.text; }
+        else { if (chord) cur.chord = (cur.chord ?? '') + (cur.chord ? ' ' : '') + chord; cur.text += joiner + s.text; }
         if (s.syllabic === 'single' || s.syllabic === 'end') cur = null;
       }
       rows.push(words);
@@ -231,10 +235,12 @@ async function svgToCanvas(svg: SVGElement): Promise<Page> {
     const img = new Image();
     img.decoding = 'sync';
     await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('Could not draw a notation page.')); img.src = url; });
-    const { c, g } = newCanvas();
+    const { c, g } = newCanvas(NOTATION_PX);
     const scale = Math.min(A4.w / wAttr, A4.h / hAttr);
     g.drawImage(img, 0, 0, wAttr * scale, hAttr * scale);
-    return c;
+    const data = c.toDataURL('image/jpeg', 0.88);
+    c.width = c.height = 0; // free the pixels at once
+    return data;
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -246,11 +252,18 @@ export async function notationPages(xml: string): Promise<Page[]> {
   try {
     const osmd = new OpenSheetMusicDisplay(host, {
       autoResize: false, backend: 'svg', pageFormat: 'A4_P', pageBackgroundColor: '#FFFFFF', drawTitle: true, drawComposer: true, drawCredits: true,
-      drawPartNames: true, drawingParameters: 'default', newSystemFromXML: false, newPageFromXML: false,
+      drawPartNames: true, drawingParameters: 'default', newSystemFromXML: false, newPageFromXML: false, ...ENGRAVING_OPTIONS,
     } as any);
+    applyEngraving(osmd);
     await osmd.load(xml);
-    osmd.zoom = 1;
-    osmd.render();
+    osmd.zoom = pageZoom(osmd.Sheet.Staves.length);
+    renderClear(osmd);
+    // a full score that leaves half of every page empty is drawn a little smaller, so two systems fit
+    const perPage = () => osmd.GraphicSheet.MusicPages.reduce((a, p) => a + p.MusicSystems.length, 0) / osmd.GraphicSheet.MusicPages.length;
+    while (osmd.Sheet.Staves.length >= 4 && osmd.GraphicSheet.MusicPages.length > 1 && perPage() < 1.5 && osmd.zoom > 0.47) {
+      osmd.zoom = osmd.zoom - 0.04;
+      renderClear(osmd);
+    }
     const svgs = Array.from(host.querySelectorAll('svg'));
     const pages: Page[] = [];
     for (const s of svgs) pages.push(await svgToCanvas(s));
@@ -262,7 +275,7 @@ function pagesToPdf(pages: Page[]): Blob {
   const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   pages.forEach((p, i) => {
     if (i) pdf.addPage();
-    pdf.addImage(p.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, A4.w, A4.h, undefined, 'FAST');
+    pdf.addImage(typeof p === 'string' ? p : p.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, A4.w, A4.h, undefined, 'FAST');
   });
   return pdf.output('blob');
 }

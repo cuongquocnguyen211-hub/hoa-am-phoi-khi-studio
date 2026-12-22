@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from './i18n';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { ENGRAVING_OPTIONS, applyEngraving, renderClear } from '../export/engraving';
 
 /** Renders MusicXML with OpenSheetMusicDisplay and follows playback with a cursor. */
 export function ScoreView({ xml, zoom = 1, positionQ, compact, onReady, className }: { xml: string; zoom?: number; positionQ?: number | null; compact?: boolean; onReady?: (osmd: OpenSheetMusicDisplay) => void; className?: string }) {
@@ -18,13 +19,14 @@ export function ScoreView({ xml, zoom = 1, positionQ, compact, onReady, classNam
     host.current.innerHTML = '';
     const osmd = new OpenSheetMusicDisplay(host.current, {
       autoResize: true, backend: 'svg', drawTitle: !compact, drawSubtitle: false, drawComposer: !compact, drawCredits: !compact,
-      drawingParameters: compact ? 'compacttight' : 'default', followCursor: true, cursorsOptions: [{ type: 0, color: '#f5a524', alpha: 0.45, follow: true }],
+      drawingParameters: compact ? 'compacttight' : 'default', followCursor: true, cursorsOptions: [{ type: 0, color: '#f5a524', alpha: 0.45, follow: true }], ...ENGRAVING_OPTIONS,
     } as any);
+    applyEngraving(osmd);
     osmdRef.current = osmd;
     osmd.load(xml).then(() => {
       if (cancelled) return;
       osmd.zoom = zoom;
-      osmd.render();
+      renderClear(osmd);
       lastQ.current = -1;
       setBusy(false);
       onReady?.(osmd);
@@ -36,7 +38,7 @@ export function ScoreView({ xml, zoom = 1, positionQ, compact, onReady, classNam
   useEffect(() => {
     const o = osmdRef.current;
     if (!o || busy) return;
-    try { o.zoom = zoom; o.render(); lastQ.current = -1; } catch { /* ignore */ }
+    try { o.zoom = zoom; renderClear(o); lastQ.current = -1; } catch { /* ignore */ }
   }, [zoom, busy]);
 
   useEffect(() => {

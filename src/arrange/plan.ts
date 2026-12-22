@@ -131,7 +131,7 @@ export function buildPlan(score: Score, analysis: Analysis, style: StyleDef, pas
     chords.push(...reharmed);
     // melody notes for this pass
     // lyrics: the k-th time through sings verse k (both languages when the verse has a Vietnamese and an English line)
-    const lines = linesForPass(lyricInfo, k);
+    const lines = linesForPass(lyricInfo, k, passes);
     for (const n of melSrc) melody.push(withLines({ ...n, start: n.start + offset }, lines));
     t = passEnd;
   }

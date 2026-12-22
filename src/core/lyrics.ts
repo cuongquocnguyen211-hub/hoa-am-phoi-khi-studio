@@ -8,6 +8,10 @@
 //   - English syllables of one word are joined with "-":  A-ma-zing grace
 //   - "_" holds the previous syllable over one more note (melisma):  Glo-_-_-ri-a  or  Lord _
 //   - "*" leaves a note without words (e.g. an instrumental note inside the melody)
+//   - "~" puts two words on ONE note:  nơi~đây
+//   - "\" before - _ * ~ prints that sign itself on the note:  Giê\-xu (one note)
+// lyricLineText() and tokenizeLyrics() are exact inverses, so opening and
+// saving the lyrics can never move or change a syllable.
 
 import type { LyricLineInfo, LyricSyl, Note, Score } from './model';
 
@@ -71,24 +75,75 @@ export function detectLang(text: string): LyricLineInfo['lang'] {
   return viMarked ? 'vi' : 'en';
 }
 
-/** The notes that carry syllables: pitched notes of the melody, one per onset (the top note of a chord). */
+/**
+ * The notes that carry syllables: the top line of staff 1, one note per onset.
+ * A lower note that starts while a higher one is still held (alto moving under
+ * a long soprano note in a hymn) is not melody, unless it has its own words.
+ */
 export function singableNotes(notes: Note[]): Note[] {
   const by = new Map<number, Note>();
+  const worded = new Set<number>();
   for (const n of notes) {
     if (n.midi === null || n.drum || (n.staff ?? 1) !== 1) continue;
     const k = Math.round(n.start * 48);
+    if (hasLyrics(n)) worded.add(k);
     const cur = by.get(k);
     if (!cur || (n.midi as number) > (cur.midi as number)) by.set(k, n);
   }
-  return [...by.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  const out: Note[] = [];
+  for (const [k, n] of [...by.entries()].sort((a, b) => a[0] - b[0])) {
+    const held = out[out.length - 1];
+    if (held && !worded.has(k) && (held.midi as number) > (n.midi as number) && held.start + held.dur - n.start >= 0.9 * n.dur) continue;
+    out.push(n);
+  }
+  return out;
+}
+
+/** Notation programs write the words of a chord on its lowest note; move them to the top (melody) note. */
+export function liftLyrics(notes: Note[]) {
+  const tops = new Map(singableNotes(notes).map((n) => [Math.round(n.start * 48), n]));
+  for (const n of notes) {
+    if (n.midi === null || (n.staff ?? 1) !== 1 || !hasLyrics(n)) continue;
+    const top = tops.get(Math.round(n.start * 48));
+    if (!top || top === n || hasLyrics(top)) continue;
+    Object.assign(top, lyricFields(n));
+    delete n.lyric; delete n.lyricSyllabic; delete n.lyricExtend; delete n.moreLyrics;
+  }
 }
 
 export type LyricToken = { kind: 'syl'; text: string; syllabic: Syllabic } | { kind: 'hold' } | { kind: 'skip' };
 
+// signs typed with "\" (and "~") travel through the tokenizer as private-use characters
+const SIGNS = '-_*~\\ ';
+const PUA = 0xe100;
+const OWN_NOTE = '\ue106';   // "\" before anything else: this mark or number has a note of its own
+const protect = (s: string) => s.replace(/\\([-_*~\\])/g, (_, c: string) => String.fromCharCode(PUA + SIGNS.indexOf(c))).replace(/\\(?=\S)/g, OWN_NOTE).replace(/~/g, String.fromCharCode(PUA + 5));
+const unprotect = (s: string) => s.replace(/\ue106/g, '').replace(/[\ue100-\ue105]/g, (c) => SIGNS[c.charCodeAt(0) - PUA]);
+const LABEL = /^(\d{1,2}[.):/]+|(ĐK|đk|Đk|ĐIỆP|Ðk)[.:]+)$/u;
+const escapeSyl = (s: string) => (LABEL.test(s) || !/[-\p{L}\p{N}_*~\\]/u.test(s) ? '\\' : '') + s.replace(/[-\u2010\u2011\u2012_*~\\]/g, (c) => `\\${/[\u2010-\u2012]/.test(c) ? '-' : c}`).replace(/(\p{L})\u2013(?=\p{L})/gu, '$1\\-').replace(/\s+/g, '~');
+
+/** Verse numbers ("1."), "ĐK:" and loose punctuation ("–", "…") are printed with a word; they never take a note of their own. */
+function joinLoose(words: string[]): string[] {
+  const NB = String.fromCharCode(PUA + 5);
+  const out: string[] = [];
+  let lead = '';
+  for (const w of words) {
+    if (LABEL.test(w)) { lead += w + NB; continue; }
+    if (!/[\p{L}\p{N}_*\ue100-\ue106]/u.test(w)) {
+      const mark = w.replace(/-/g, String.fromCharCode(PUA));
+      if (out.length && !lead && !/[-_*]$/.test(out[out.length - 1])) out[out.length - 1] += NB + mark; else lead += mark + NB;
+      continue;
+    }
+    out.push(/^[_*]+$/.test(w) ? w : lead + w);
+    if (!/^[_*]+$/.test(w)) lead = '';
+  }
+  return out;
+}
+
 /** Split typed lyrics into one token per note (see the format at the top of this file). */
 export function tokenizeLyrics(text: string): LyricToken[] {
   const out: LyricToken[] = [];
-  const words = text.normalize('NFC').replace(/[\u2010\u2011\u2012\u2013]/g, '-').split(/\s+/).filter(Boolean);
+  const words = joinLoose(protect(text.normalize('NFC')).replace(/[\u2010\u2011\u2012]/g, '-').replace(/(\p{L})\u2013(?=\p{L})/gu, '$1-').replace(/\s+-+\s+/g, '-').split(/\s+/).filter(Boolean));
   for (const w of words) {
     if (/^_+$/.test(w)) { for (let i = 0; i < w.length; i++) out.push({ kind: 'hold' }); continue; }
     if (/^\*+$/.test(w)) { for (let i = 0; i < w.length; i++) out.push({ kind: 'skip' }); continue; }
@@ -105,7 +160,7 @@ export function tokenizeLyrics(text: string): LyricToken[] {
     for (const s of syls) {
       if (s === '_') { out.push({ kind: 'hold' }); continue; }
       const syllabic: Syllabic = real.length === 1 ? 'single' : k === 0 ? 'begin' : k === real.length - 1 ? 'end' : 'middle';
-      out.push({ kind: 'syl', text: s, syllabic });
+      out.push({ kind: 'syl', text: unprotect(s), syllabic });
       k++;
     }
   }
@@ -118,7 +173,7 @@ export interface ApplyResult { notes: number; syllables: number; extra: string[]
 export function applyLyricLine(notes: Note[], line: number, text: string): ApplyResult {
   const sing = singableNotes(notes);
   const toks = tokenizeLyrics(text);
-  for (const n of sing) setSyl(n, line, null);
+  for (const n of notes) if ((n.staff ?? 1) === 1) setSyl(n, line, null);
   let i = 0;
   let last: Note | null = null;
   let syllables = 0;
@@ -147,7 +202,7 @@ export function lyricLineText(notes: Note[], line: number): string {
     const s = getSyl(sing[i], line);
     if (s) {
       if (!cur.endsWith('-')) close();
-      cur += s.text + (s.syllabic === 'begin' || s.syllabic === 'middle' ? '-' : '');
+      cur += escapeSyl(s.text) + (s.syllabic === 'begin' || s.syllabic === 'middle' ? '-' : '');
       holding = !!s.extend;
       sung = true;
       if (s.syllabic === 'single' || s.syllabic === 'end') close();
@@ -184,10 +239,14 @@ export function verseCount(info: LyricLineInfo[]): number {
   return new Set(info.map((i) => i.verse)).size;
 }
 
-/** Lines shown for the k-th time through the song: the lines of verse k (Vietnamese first, then English, then others). */
-export function linesForPass(info: LyricLineInfo[], pass: number): number[] {
+/**
+ * Lines shown for the k-th time through the song: the lines of verse k (Vietnamese first, then English, then others).
+ * With `passes` given, verses left over after the last time through are printed under it as well, so none is lost.
+ */
+export function linesForPass(info: LyricLineInfo[], pass: number, passes?: number): number[] {
   const verses = [...new Set(info.map((i) => i.verse))].sort((a, b) => a - b);
   if (!verses.length) return [];
+  if (passes !== undefined && pass === passes - 1 && verses.length > passes) return verses.slice(pass).flatMap((_, k) => linesForPass(info, pass + k));
   const v = verses[pass % verses.length];
   const order = { vi: 0, en: 1, other: 2 } as const;
   return info.map((x, i) => ({ x, i })).filter(({ x }) => x.verse === v).sort((a, b) => order[a.x.lang] - order[b.x.lang] || a.i - b.i).map(({ i }) => i);
@@ -213,4 +272,9 @@ export function compactLyricLines(notes: Note[]) {
     for (let l = 0; l < max; l++) setSyl(n, l, null);
     syls.forEach((s, i) => s && setSyl(n, i, s));
   }
+}
+
+/** The hyphen that is part of the spelling: Vietnamese keeps it (Giê-xu, Ha-lê-lu-gia); in English it only splits syllables. */
+export function wordJoiner(notes: Note[], line: number): string {
+  return detectLang(singableNotes(notes).map((n) => getSyl(n, line)?.text ?? '').join(' ')) === 'vi' ? '-' : '';
 }

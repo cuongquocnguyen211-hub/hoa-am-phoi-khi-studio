@@ -60,7 +60,7 @@ function collect(): string[] {
       out.push(...res.notes);
       res.score.sections.forEach((s) => out.push(s.label));
       res.score.parts.forEach((p) => { out.push(p.name, ...Object.values(p.roleBySection ?? {}), ...p.texts.map((x) => x.text)); });
-      qualityCheck(res.score).forEach((q) => out.push(q.category, q.message, ...(q.suggestion ? [q.suggestion] : [])));
+      qualityCheck(res.score, src).forEach((q) => out.push(q.category, q.message, ...(q.suggestion ? [q.suggestion] : [])));
       buildTimeline(res.score).forEach((r) => r.cells.forEach((c) => out.push(c.role, ...c.events)));
       recommendInstruments(a, style).forEach((r) => out.push(r.role, r.why));
       out.push(...flGuideLines(res.score).filter(Boolean));

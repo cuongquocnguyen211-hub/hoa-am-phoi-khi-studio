@@ -86,3 +86,60 @@ describe('lyrics from the PDF text', () => {
     expect(lyricLineText(notes, 0)).toBe('Giê-xu yêu thương con đời đời');
   });
 });
+
+describe('lyrics stay exact', () => {
+  const texts = (n: ReturnType<typeof singableNotes>, l = 0) => n.map((x) => getSyl(x, l)?.text ?? '');
+  it('text -> notes -> text never moves a syllable, whatever signs it contains', () => {
+    const s = demoScore();
+    const notes = singableNotes(s.parts[0].notes);
+    const samples = ['Giê-xu', 'con –', 'nơi đây', 'hát…', '“Chúa', 'a_b', '*', '~', '1. Lòng', 'x\\y', '–', 'thương,'];
+    notes.forEach((n, i) => { n.lyric = samples[i % samples.length]; n.lyricSyllabic = 'single'; delete n.lyricExtend; });
+    const before = texts(notes);
+    const text = lyricLineText(s.parts[0].notes, 0);
+    const r = applyLyricLine(s.parts[0].notes, 0, text);
+    expect(r.extra).toEqual([]);
+    expect(texts(notes)).toEqual(before);
+  });
+  it('verse numbers, loose dashes and spaced hyphens do not take a note', () => {
+    const tk = tokenizeLyrics('1. Giê - xu yêu – con … ĐK: Ngài\\-Cha');
+    expect(tk.map((t) => (t.kind === 'syl' ? t.text : t.kind))).toEqual(['1. Giê', 'xu', 'yêu –', 'con …', 'ĐK: Ngài-Cha']);
+  });
+  it('moves the words of a chord to the melody note and skips moving inner voices', () => {
+    const p = (st: string, oct: number, d: number, x = '', v = 1) => `<note>${x.includes('chord') ? '<chord/>' : ''}<pitch><step>${st}</step><octave>${oct}</octave></pitch><duration>${d}</duration><voice>${v}</voice>${x.includes('L') ? '<lyric><text>Chúa</text></lyric>' : x.includes('M') ? '<lyric><text>ơi</text></lyric>' : ''}</note>`;
+    const xml = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${p('E', 4, 2, 'L')}${p('C', 5, 2, 'chord')}${p('B', 4, 2, 'M')}<backup><duration>4</duration></backup>${p('G', 4, 1, '', 2)}${p('F', 4, 1, '', 2)}${p('G', 4, 2, '', 2)}</measure></part></score-partwise>`;
+    const sing = singableNotes(parseMusicXML(xml).parts[0].notes);
+    expect(sing.map((n) => [n.midi, n.lyric])).toEqual([[72, 'Chúa'], [71, 'ơi']]);
+  });
+  it('bilingual verses under a repeat keep all four lines', () => {
+    const W = [['Chúa', 'thương'], ['Lord', 'the'], ['Ngài', 'đời'], ['God', 'and']];
+    const n = (i: number) => note('C', W.map((w, l) => [l + 1, w[i]] as [number, string]));
+    const xml = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list><part id="P1">${bar('<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>' + n(0) + n(1) + '<barline location="right"><repeat direction="backward"/></barline>', 1)}</part></score-partwise>`;
+    const sing = singableNotes(parseMusicXML(xml).parts[0].notes);
+    expect(texts(sing, 0)).toEqual(['Chúa', 'thương', 'Ngài', 'đời']);
+    expect(texts(sing, 1)).toEqual(['Lord', 'the', 'God', 'and']);
+  });
+  it('every style prints every syllable of three verses under its own note, in all vocal parts', async () => {
+    const { STYLES } = await import('../src/arrange/styles');
+    const { checkLyrics } = await import('../src/core/lyric-check');
+    const s = demoScore();
+    const notes = s.parts[0].notes;
+    const count = singableNotes(notes).length;
+    for (let l = 0; l < 3; l++) applyLyricLine(notes, l, Array.from({ length: count }, (_, i) => (i % 7 === 3 ? '_' : `${'àáạ'[l]}${i}`)).join(' '));
+    s.lyricLines = [1, 2, 3].map((verse) => ({ verse, lang: 'vi' as const }));
+    const an = analyzeScore(s);
+    const ids = ['leadVocal', 'backingVocals', 'soprano', 'alto', 'tenor', 'baritoneBass', 'piano'];
+    for (const style of Object.keys(STYLES) as (keyof typeof STYLES)[]) for (const passes of [1, 2, 3]) {
+      const a = arrange(s, an, { style, instruments: ids.map((id) => ({ instrumentId: id, skill: 'intermediate' as const })), passes, intro: true, ending: true });
+      const back = parseMusicXML(scoreToMusicXML(a.score));
+      for (const score of [a.score, back]) {
+        const c = checkLyrics(s, score);
+        expect({ style, passes, p: c.problems.slice(0, 5) }).toEqual({ style, passes, p: [] });
+        expect(c.syllables).toBeGreaterThan(80);
+      }
+    }
+    // and it does notice a wrong word
+    const a = arrange(s, an, { style: 'worship', instruments: [{ instrumentId: 'leadVocal', skill: 'intermediate' }], passes: 3, intro: true, ending: true });
+    singableNotes(a.score.parts[0].notes)[5].lyric = 'sai';
+    expect(checkLyrics(s, a.score).problems.length).toBe(1);
+  }, 60000);
+});

@@ -93,7 +93,7 @@ export function buildPlan(score: Score, analysis: Analysis, style: StyleDef, pas
     passOffsets.push(offset);
     sm.forEach((m, i) => {
       if (i === 0 && pickup && !keepPickupMeasure) return;
-      measures.push({ number: mnum++, start: m.start + offset, length: m.length, implicit: i === 0 && keepPickupMeasure ? true : undefined });
+      measures.push({ number: mnum++, start: m.start + offset, length: m.length, time: m.time, fifths: m.fifths, implicit: i === 0 && keepPickupMeasure ? true : undefined });
     });
     const passEnd = songEnd + offset;
     // chords

@@ -198,3 +198,11 @@ pre.chart { white-space: pre-wrap; background: var(--panel2); padding: .7rem; bo
 .lyric-line { margin: .7rem 0; display: grid; gap: .3rem; }
 .lyric-line textarea, .lyrics-view textarea { width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; color: var(--text); font: 1rem/1.5 'Times New Roman', 'Noto Serif', serif; resize: vertical; }
 .lyric-tbl td { font-family: 'Times New Roman', 'Noto Serif', serif; vertical-align: top; }
+
+.side-by-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; align-items: start; }
+.sheet-pages { overflow: auto; max-height: 85vh; position: sticky; top: .5rem; background: #fff; border-radius: 10px; }
+.sheet-pages canvas, .sheet-pages img { display: block; width: var(--sheet-zoom, 100%); height: auto; }
+.check-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .4rem; max-height: 16rem; overflow: auto; }
+.check-list li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+@media (max-width: 820px) { .side-by-side { grid-template-columns: 1fr; } .sheet-pages { position: static; max-height: 60vh; } }
+@media print { .sheet-pages, .check-card { display: none; } }

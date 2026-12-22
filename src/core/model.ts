@@ -20,6 +20,7 @@ export interface Note {
   artic?: Articulation[];
   velocity?: number;        // 1..127
   drum?: DrumSound;         // set for unpitched percussion
+  doubleDot?: boolean;      // printed with two dots in the original (else 3½ beats are written with a tie)
   tieNext?: boolean;        // user tie request (writer also ties across barlines)
 }
 
@@ -42,6 +43,7 @@ export interface Part {
   dynamics: Dynamic[];
   hairpins: Hairpin[];
   texts: TextMark[];        // technique / expression text ("arco", "fill", "solo")
+  clefs?: ('treble' | 'bass' | 'alto' | 'treble8vb' | 'percussion')[]; // staves as printed in an imported score
   roleBySection?: Record<string, string>; // section id -> role label (timeline)
 }
 
@@ -59,7 +61,11 @@ export type ChordQuality =
   | 'maj' | 'min' | 'dim' | 'aug' | 'sus4' | 'sus2'
   | '7' | 'maj7' | 'min7' | 'm7b5' | 'dim7' | 'add9' | 'min9' | '9' | 'maj9' | '6' | 'min6' | '7sus4';
 
-export interface Measure { number: number; start: number; length: number; implicit?: boolean }
+export interface Measure { number: number; start: number; length: number; implicit?: boolean;
+  /** meter and key of this bar, present only when the score changes them */
+  time?: [number, number]; fifths?: number;
+  /** why this bar must be compared with the original (OMR findings), until a person confirms it */
+  check?: string[] }
 
 export interface Section {
   id: string;

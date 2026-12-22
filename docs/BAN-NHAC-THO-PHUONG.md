@@ -18,6 +18,10 @@ Hướng dẫn từng bước cho người điều khiển ban nhạc, kể cả
 Máy đọc nốt từ hình ảnh có thể sai ở vài chỗ, nhất là bản scan mờ. Ứng dụng đánh dấu những ô nhịp đáng ngờ (thẻ **Phân tích**). Để bản nhạc đúng 100%:
 
 - **Nốt nhạc:** thẻ **Tổng phổ & bè** → chọn **"Bản gốc (đọc từ file) – để sửa nốt đọc sai"** → so với bản in → **Sửa nốt** → bấm **Phối lại**.
+- **Đối chiếu với bản gốc:** thẻ **Tổng phổ & bè** → chọn **Bản gốc (đọc từ file)**.
+  - Trang PDF gốc hiện bên cạnh bản nhạc đã đọc. Ô nhịp **màu đỏ** là chỗ máy đọc chưa chắc chắn (thừa/thiếu phách, nốt quá xa âm vực).
+  - Với từng ô đỏ: so với bản gốc, bấm **Sửa nốt** nếu sai, rồi bấm **Đã đối chiếu, đúng rồi**.
+  - **Tải bản nhạc này (PDF)** in lại đúng bản gốc, không phối thêm.
 - **Lời ca:** thẻ **Lời ca**.
   - Nếu PDF được xuất từ phần mềm ký âm (MuseScore, Finale, Sibelius, Encore…), bấm **"Lấy lời ca chính xác từ chữ bên trong PDF"**: lời ca đọc từ hình được thay bằng chữ gốc trong PDF, đúng dấu tiếng Việt.
   - Nếu PDF là ảnh quét, gõ hoặc dán lời ca vào các ô:

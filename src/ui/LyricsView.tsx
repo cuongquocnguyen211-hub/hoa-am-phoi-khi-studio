@@ -6,14 +6,17 @@ import { extractMelody } from '../analysis/form';
 import type { FileMeta } from '../storage/db';
 import { fixLyricsFromPdf, lyricLikeText, readPdfText, rowTokens, textRows } from '../omr/pdf-text';
 import { Badge, Card, Empty } from './common';
+import { ScoreView } from './ScoreView';
+import { scoreToMusicXML } from '../core/musicxml-write';
+import { checkLyrics } from '../core/lyric-check';
 
 interface Line { text: string; info: LyricLineInfo }
 
 const LANGS: [LyricLineInfo['lang'], string][] = [['vi', 'Vietnamese'], ['en', 'English'], ['other', 'Other language']];
 
 /** Type, paste or correct the lyrics (several verses, Vietnamese and English) and see them note by note. */
-export function LyricsView({ source, files, sourceFileName, getFile, onSave, onApply }: {
-  source: Score | null; files: FileMeta[]; sourceFileName?: string; getFile: (f: FileMeta) => Promise<Blob | null>;
+export function LyricsView({ source, arranged, files, sourceFileName, getFile, onSave, onApply }: {
+  source: Score | null; arranged: Score | null; files: FileMeta[]; sourceFileName?: string; getFile: (f: FileMeta) => Promise<Blob | null>;
   onSave: (s: Score) => Promise<void>; onApply: (() => void) | null;
 }) {
   const melIdx = useMemo(() => (source ? extractMelody(source).partIndex : -1), [source]);
@@ -45,6 +48,12 @@ export function LyricsView({ source, files, sourceFileName, getFile, onSave, onA
     return { score: s, results, bars, total: sing.length };
   }, [source, melIdx, lines]);
 
+  // the melody engraved with these words (redrawn shortly after typing stops)
+  const xml = useMemo(() => (preview ? scoreToMusicXML(preview.score, { partIds: [preview.score.parts[melIdx].id] }) : ''), [preview, melIdx]);
+  const [shownXml, setShownXml] = useState(xml);
+  useEffect(() => { const h = setTimeout(() => setShownXml(xml), 700); return () => clearTimeout(h); }, [xml]);
+  const check = useMemo(() => (source && arranged ? checkLyrics(source, arranged) : null), [source, arranged]);
+
   if (!source) return <Empty>{t('Upload a score first.')}</Empty>;
   if (melIdx < 0 || !preview) return <Empty>{t('No melody was found in this score.')}</Empty>;
 
@@ -57,6 +66,12 @@ export function LyricsView({ source, files, sourceFileName, getFile, onSave, onA
     setSaved(false);
   };
   const save = async () => {
+    const over = preview.results.findIndex((r) => r.extra.length);
+    if (over >= 0) {
+      // saving now would lose these words
+      setMsg(t('Not saved: line {n} has more words than notes, so its last words would be lost ({w}). Join syllables sung on one note with "~", remove an extra "_" or "*", or add the missing notes in Score & Parts.', { n: over + 1, w: preview.results[over].extra.slice(0, 8).join(' ') }));
+      return;
+    }
     const s = preview.score;
     s.lyricLines = lines.map((l) => l.info);
     await onSave(s);
@@ -92,7 +107,7 @@ export function LyricsView({ source, files, sourceFileName, getFile, onSave, onA
   return (
     <div className="grid lyrics-view">
       <Card title={t('Lyrics')} actions={<Badge>{t('{n} notes to sing', { n: preview.total })}</Badge>}>
-        <p className="muted small">{t('Vietnamese: one word = one note. English: join the syllables of a word with "-" (A-ma-zing). "_" holds the previous syllable over one more note; "*" leaves a note without words.')}</p>
+        <p className="muted small">{t('Vietnamese: one word = one note. English: join the syllables of a word with "-" (A-ma-zing). "_" holds the previous syllable over one more note; "*" leaves a note without words.')} {t('"~" puts two words on one note (nơi~đây). Verse numbers and "ĐK:" may be typed; they take no note.')}</p>
         {pdf && <div className="row wrap">
           <button className="btn" disabled={busy} onClick={fromPdf}>{busy ? t('Reading the PDF text…') : t('Take the exact lyrics from the text inside the PDF')}</button>
           <span className="muted small">{pdf.name}</span>
@@ -125,6 +140,14 @@ export function LyricsView({ source, files, sourceFileName, getFile, onSave, onA
         <p className="muted small">{t('Lines of the same verse are sung together (e.g. Vietnamese and English under the same notes). Verse 2 is used the 2nd time through the song, verse 3 the 3rd time.')}</p>
         {msg && <div className="note small">{msg}</div>}
         {pdfText && <><h4>{t('Text found inside the PDF')}</h4><textarea readOnly rows={6} value={pdfText} /></>}
+      </Card>
+      {check && check.syllables > 0 && <Card title={t('Check of the arranged score')} actions={<Badge tone={check.problems.length ? 'warn' : 'good'}>{check.problems.length ? t('{n} to check', { n: check.problems.length }) : t('all correct')}</Badge>}>
+        {check.problems.length === 0
+          ? <p>{t('All {n} syllables of the song are printed under their own notes, in {p} vocal part(s).', { n: check.syllables, p: check.parts.length })}</p>
+          : <ul>{check.problems.slice(0, 20).map((p, i) => <li key={i}>{p.measure !== undefined && <span className="muted">{t('m.')}{p.measure} </span>}{t(p.message)}</li>)}</ul>}
+      </Card>}
+      <Card title={t('Melody with the words, as printed')}>
+        <ScoreView xml={shownXml} zoom={0.8} compact />
       </Card>
       <Card title={t('Words under each note, measure by measure')}>
         <table className="tbl lyric-tbl">

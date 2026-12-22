@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { barLength, uid, type ChordSymbol, type Dynamic, type LyricSyl, type Measure, type Mode, type Note, type Part, type Score } from './model';
 import { expandRepeats } from './repeats';
-import { compactLyricLines, setSyl } from './lyrics';
+import { compactLyricLines, hasLyrics, liftLyrics, setSyl } from './lyrics';
 import { MUSICXML_KIND, mod12, stepAlterOctaveToMidi } from './theory';
 import { INSTRUMENT_LIST } from '../arrange/instruments';
 import { describeOmrIssues, readEmbeddedOmrIssues } from '../omr/review';
@@ -213,6 +213,7 @@ export function parseMusicXML(xml: string): Score {
               const open = openTies.get(key);
               if (open && ties.includes('stop') && Math.abs(open.start + open.dur - (t + start)) < 1e-3) {
                 open.dur += dur;
+                if (lyricEls.length && !hasLyrics(open)) readLyrics(open, lyricEls, lyricNumbers); // words written under the tied note
                 if (!ties.includes('start')) openTies.delete(key);
               } else {
                 const n: Note = { start: t + start, dur, midi, staff, voice };
@@ -250,6 +251,7 @@ export function parseMusicXML(xml: string): Score {
     });
 
     compactLyricLines(notes);
+    liftLyrics(notes);
     const instrumentId = isPercussion ? 'drums' : guessInstrumentId(name);
     parts.push({ id: uid(), instrumentId, name, notes: notes.sort((a, b) => a.start - b.start || (b.midi ?? 0) - (a.midi ?? 0)), dynamics, hairpins: [], texts: [] });
   });

@@ -26,7 +26,10 @@ Máy đọc nốt từ hình ảnh có thể sai ở vài chỗ, nhất là bả
     - `_` = kéo dài âm tiết trước thêm một nốt (luyến); `*` = nốt không có lời.
   - Chọn **Lời 1, 2, 3…** và **Tiếng Việt / Tiếng Anh** cho từng dòng. Các dòng cùng một lời (Việt + Anh) được in cùng nhau dưới các nốt; lời 2 dùng cho lần hát thứ 2…
   - Bảng **"Lời dưới từng nốt, theo từng ô nhịp"** cho thấy chữ nào nằm trên nốt nào để so với bản in.
+  - `~` đặt hai chữ vào cùng một nốt (`nơi~đây`). Có thể gõ số lời (`1.`) và `ĐK:`; chúng không chiếm nốt nào.
+  - Ô **"Giai điệu kèm lời ca, như khi in"** cho thấy ngay từng chữ nằm dưới nốt nào.
   - Bấm **Lưu lời ca** → **Phối lại**.
+  - Sau khi phối, ô **"Kiểm tra lời ca trong bản phối"** so từng âm tiết với bài gốc (chính tả, thứ tự, đúng nốt) và ghi số ô nhịp nếu có chỗ sai.
 - **Dấu nhắc lại, khung lần 1/lần 2, D.C., D.S.** được viết ra theo đúng thứ tự chơi. Trong đoạn nhắc lại, lần 1 dùng dòng lời 1, lần 2 dùng dòng lời 2.
 
 ## 3. Tải bản nhạc cho ban nhạc

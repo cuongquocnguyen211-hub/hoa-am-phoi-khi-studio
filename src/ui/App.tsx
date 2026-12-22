@@ -127,7 +127,7 @@ export function App() {
   }, [source]);
   const active: Arrangement | undefined = project?.arrangements.find((a) => a.id === project.activeArrangementId) ?? project?.arrangements[project.arrangements.length - 1];
   const arrScore = active?.score ?? null;
-  const qc = useMemo(() => (arrScore ? qualityCheck(arrScore) : null), [arrScore]);
+  const qc = useMemo(() => (arrScore ? qualityCheck(arrScore, source) : null), [arrScore, source]);
   const playScore = playTarget === 'arr' && arrScore ? arrScore : source;
 
   // ---------- player ----------
@@ -364,7 +364,7 @@ export function App() {
         }}
         onDeleteFile={(f) => persist({ ...project, files: project.files.filter((x) => x.id !== f.id), source: project.source?.fileId === f.id ? undefined : project.source })} />;
       case 'band': return <BandView score={arrScore} hasSource={!!source} busy={busy} onArrangeNow={arrangeBandNow} onRearrange={active && source ? rearrange : null} onOpenLyrics={() => setTab('lyrics')} />;
-      case 'lyrics': return <LyricsView source={source} files={project.files} sourceFileName={project.source?.fileName} getFile={getFile}
+      case 'lyrics': return <LyricsView source={source} arranged={arrScore} files={project.files} sourceFileName={project.source?.fileName} getFile={getFile}
         onSave={async (s) => { await persist({ ...project, source: { ...project.source!, score: s } }); }} onApply={active && source ? rearrange : null} />;
       case 'analysis': return <AnalysisView analysis={analysis} score={source} />;
       case 'emotion': return <EmotionView analysis={analysis} />;

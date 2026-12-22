@@ -5,8 +5,10 @@
 // closest syllables of the PDF text, in order. A scanned PDF has no text layer;
 // then nothing changes and the user types or pastes the lyrics instead.
 
-import type { Note } from '../core/model';
-import { getSyl, lineCount, setSyl, singableNotes } from '../core/lyrics';
+import type { Note, Score } from '../core/model';
+import { en } from '../ui/i18n';
+import { doubtfulSyllable, legacyEncoding, toUnicode } from '../core/viet';
+import { detectLang, getSyl, lyricLineInfo, lineCount, setSyl, singableNotes } from '../core/lyrics';
 
 export interface TextItem { str: string; x: number; y: number; h: number; page: number }
 export interface PdfToken { text: string; syllabic: 'single' | 'begin' | 'middle' | 'end'; row: number }
@@ -26,6 +28,9 @@ export async function readPdfText(data: ArrayBuffer): Promise<TextItem[]> {
       out.push({ str: it.str.normalize('NFC'), x: it.transform[4], y: it.transform[5], h: Math.abs(it.transform[3]) || it.height || 10, page: p });
     }
   }
+  // sheets typed in VNI or TCVN3 fonts: turn the stored characters into real Vietnamese letters
+  const enc = legacyEncoding(out.map((i) => i.str).join(' '));
+  if (enc) out.forEach((i) => { i.str = toUnicode(i.str, enc); });
   return out;
 }
 
@@ -119,7 +124,7 @@ export function alignSyllables(ocr: string[], pdf: string[]): number[] {
   return res;
 }
 
-export interface LyricFixReport { line: number; checked: number; changed: number; unmatched: number; examples: string[] }
+export interface LyricFixReport { line: number; checked: number; changed: number; added: number; unmatched: number; examples: string[] }
 
 /** Replace recognized syllables with the PDF's exact text, line by line. */
 export function fixLyricsFromPdf(melody: Note[], tokens: PdfToken[]): LyricFixReport[] {
@@ -129,7 +134,7 @@ export function fixLyricsFromPdf(melody: Note[], tokens: PdfToken[]): LyricFixRe
     const carriers = sing.filter((n) => getSyl(n, l));
     const ocr = carriers.map((n) => getSyl(n, l)!.text);
     const map = alignSyllables(ocr, tokens.map((t) => t.text));
-    let changed = 0, unmatched = 0;
+    let changed = 0, unmatched = 0, added = 0;
     const examples: string[] = [];
     carriers.forEach((n, k) => {
       const ti = map[k];
@@ -142,9 +147,35 @@ export function fixLyricsFromPdf(melody: Note[], tokens: PdfToken[]): LyricFixRe
         setSyl(n, l, { text: tk.text, syllabic: tk.syllabic, extend: old.extend });
       }
     });
-    reports.push({ line: l, checked: carriers.length, changed, unmatched, examples });
+    // Between two matched syllables of the same printed row: when the PDF has exactly as many
+    // syllables left as there are notes left, each belongs to one note. Otherwise nothing is guessed.
+    const idx = new Map(carriers.map((n, k) => [n, map[k]]));
+    const anchors = sing.map((n, i) => ({ i, t: idx.get(n) ?? -1 })).filter((a) => a.t >= 0);
+    for (let k = 1; k < anchors.length; k++) {
+      const a = anchors[k - 1], b = anchors[k];
+      const row = tokens[a.t].row;
+      const between = sing.slice(a.i + 1, b.i);
+      if (b.t <= a.t + 1 || tokens[b.t].row !== row || !between.length) continue;
+      const left = tokens.slice(a.t + 1, b.t);
+      const worded = between.filter((n) => getSyl(n, l));
+      const target = left.length === worded.length ? worded : left.length === between.length ? between : null;
+      target?.forEach((n, j) => {
+        const old = getSyl(n, l);
+        if (old) { unmatched--; changed++; } else added++;
+        if (old && examples.length < 6) examples.push(`${old.text} → ${left[j].text}`);
+        setSyl(n, l, { text: left[j].text, syllabic: left[j].syllabic });
+      });
+    }
+    reports.push({ line: l, checked: carriers.length, changed, added, unmatched, examples });
   }
   return reports;
+}
+
+/** Syllables that look misread, with their note: to be compared with the printed page, never corrected silently. */
+export function doubtfulLyrics(melody: Note[], line: number): { note: Note; text: string }[] {
+  const sing = singableNotes(melody).filter((n) => getSyl(n, line));
+  const lang = detectLang(sing.map((n) => getSyl(n, line)!.text).join(' '));
+  return sing.filter((n) => doubtfulSyllable(getSyl(n, line)!.text, lang)).map((note) => ({ note, text: getSyl(note, line)!.text }));
 }
 
 /** Rows that look like lyrics (several short words), as plain text the user can copy. */
@@ -153,4 +184,21 @@ export function lyricLikeText(rows: TextItem[][]): string {
     .map((r) => r.map((i) => i.str).join(' ').replace(/\s*[-–‐]\s*/g, '-').replace(/\s+/g, ' ').trim())
     .filter((s) => s.split(' ').length >= 3 && !/^[A-G][#b]?(m|maj|sus|dim|aug|add|\d|\/)*(\s+[A-G][#b]?(m|maj|sus|dim|aug|add|\d|\/)*)*$/.test(s))
     .join('\n');
+}
+
+/**
+ * Straight after reading a PDF: put the PDF's own words in place of the words
+ * recognized from the picture. Returns a sentence for the import notes, or null
+ * when the PDF is a scan (no text inside) or the notes carry no words.
+ */
+export async function useExactPdfWords(score: Score, melody: Note[], data: ArrayBuffer): Promise<string | null> {
+  if (!lineCount(melody)) return null;
+  const tokens = rowTokens(textRows(await readPdfText(data)));
+  if (tokens.length < 4) return null;
+  const rep = fixLyricsFromPdf(melody, tokens);
+  const checked = rep.reduce((a, r) => a + r.checked, 0);
+  const matched = checked - rep.reduce((a, r) => a + r.unmatched, 0);
+  if (!matched) return null;
+  score.lyricLines = lyricLineInfo(score, melody);
+  return en('Lyrics were taken from the text inside the PDF: {m} of {n} syllables matched, {a} missing syllable(s) added. Check the others by eye.', { m: matched, n: checked, a: rep.reduce((x, r) => x + r.added, 0) });
 }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { t } from './i18n';
-import { cloneScore, type LyricLineInfo, type Score } from '../core/model';
+import { cloneScore, measureAt, type LyricLineInfo, type Score } from '../core/model';
 import { applyLyricLine, getSyl, lineCount, lyricLineInfo, lyricLineText, setSyl, singableNotes, tokenizeLyrics } from '../core/lyrics';
 import { extractMelody } from '../analysis/form';
 import type { FileMeta } from '../storage/db';
-import { fixLyricsFromPdf, lyricLikeText, readPdfText, rowTokens, textRows } from '../omr/pdf-text';
+import { doubtfulLyrics, fixLyricsFromPdf, lyricLikeText, readPdfText, rowTokens, textRows } from '../omr/pdf-text';
 import { Badge, Card, Empty } from './common';
 import { ScoreView } from './ScoreView';
 import { scoreToMusicXML } from '../core/musicxml-write';
@@ -54,6 +54,9 @@ export function LyricsView({ source, arranged, files, sourceFileName, getFile, o
   useEffect(() => { const h = setTimeout(() => setShownXml(xml), 700); return () => clearTimeout(h); }, [xml]);
   const check = useMemo(() => (source && arranged ? checkLyrics(source, arranged) : null), [source, arranged]);
 
+  const doubts = useMemo(() => (preview ? lines.map((_, l) => doubtfulLyrics(preview.score.parts[melIdx].notes, l)) : []), [preview, lines, melIdx]);
+  const doubtCount = doubts.reduce((a, d) => a + d.length, 0);
+
   if (!source) return <Empty>{t('Upload a score first.')}</Empty>;
   if (melIdx < 0 || !preview) return <Empty>{t('No melody was found in this score.')}</Empty>;
 
@@ -97,7 +100,7 @@ export function LyricsView({ source, arranged, files, sourceFileName, getFile, o
       const rep = fixLyricsFromPdf(notes, tokens);
       s.lyricLines = lyricLineInfo(s, notes);
       await onSave(s);
-      const changed = rep.reduce((a, r) => a + r.changed, 0);
+      const changed = rep.reduce((a, r) => a + r.changed + r.added, 0);
       const unmatched = rep.reduce((a, r) => a + r.unmatched, 0);
       const ex = rep.flatMap((r) => r.examples).slice(0, 6).join(', ');
       setMsg(t('Lyrics compared with the text inside the PDF: {c} syllable(s) corrected, {u} could not be matched (check those by eye).', { c: changed, u: unmatched }) + (ex ? ` ${ex}` : ''));
@@ -141,6 +144,10 @@ export function LyricsView({ source, arranged, files, sourceFileName, getFile, o
         {msg && <div className="note small">{msg}</div>}
         {pdfText && <><h4>{t('Text found inside the PDF')}</h4><textarea readOnly rows={6} value={pdfText} /></>}
       </Card>
+      {doubtCount > 0 && <Card title={t('Words to compare with the original')} actions={<Badge tone="warn">{doubtCount}</Badge>}>
+        <p className="muted small">{t('These do not look like correctly spelled syllables; they were probably misread. Nothing was changed by guessing: compare them with the printed page and correct them in the line.')}</p>
+        <ul>{doubts.flatMap((d, l) => d.slice(0, 60).map((x, i) => <li key={`${l}-${i}`}><span className="muted">{t('Line {n}', { n: l + 1 })} · {t('m.')}{preview.score.measures[measureAt(preview.score, x.note.start)]?.number}</span> <strong>{x.text}</strong></li>))}</ul>
+      </Card>}
       {check && check.syllables > 0 && <Card title={t('Check of the arranged score')} actions={<Badge tone={check.problems.length ? 'warn' : 'good'}>{check.problems.length ? t('{n} to check', { n: check.problems.length }) : t('all correct')}</Badge>}>
         {check.problems.length === 0
           ? <p>{t('All {n} syllables of the song are printed under their own notes, in {p} vocal part(s).', { n: check.syllables, p: check.parts.length })}</p>

@@ -9,9 +9,10 @@ export interface WriteOptions {
   partIds?: string[];        // subset (individual part export)
   concertPitch?: boolean;    // true = C score (no transposition)
   includeChordsInAllParts?: boolean;
+  markChecks?: boolean;      // colour the bars that still have to be compared with the original
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.normalize('NFC').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function clefXml(clef: Clef, number?: number) {
   const n = number ? ` number="${number}"` : '';
@@ -41,8 +42,19 @@ export function splitDuration(pos: number, dur: number): number[] {
   let p = pos;
   let r = dur;
   let guard = 0;
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
+  const onGrid = (x: number, g: number) => near(x / g, Math.round(x / g));
   while (r > 1e-6 && guard++ < 64) {
     let chosen = 0;
+    // triplets: positions or lengths on a third (sixth) of a beat but not on the plain grid
+    const third = (x: number) => onGrid(x, 1 / 6) && !onGrid(x, 0.5);
+    if (third(p) || (third(r) && r < 1)) {
+      const long = near(r, 2 / 3) ? onGrid(p % 2, 2 / 3) : near(r, 4 / 3) ? onGrid(p % 4, 4 / 3) : false;
+      const toBeat = Math.floor(p + 1 + 1e-4) - p;
+      const room = long ? r : Math.min(r, toBeat);
+      const q = [4 / 3, 2 / 3, 1 / 3, 1 / 6].find((x) => x <= room + 1e-4);
+      if (q && onGrid(room, 1 / 6)) { out.push(q); p += q; r -= q; continue; }
+    }
     for (const [q] of DUR_NAMES) {
       if (q > r + 1e-6) continue;
       const dotted = [6, 3, 1.5, 0.75, 0.375].includes(q);
@@ -63,7 +75,33 @@ export function splitDuration(pos: number, dur: number): number[] {
   return out;
 }
 
+/** 3-in-the-time-of-2 value: the written note is 1.5 times as long */
+const isTriplet = (q: number) => [4 / 3, 2 / 3, 1 / 3, 1 / 6].some((x) => Math.abs(x - q) < 1e-4);
+
+/** Put one bracket over each complete triplet group (marked notes that add up to half beats). */
+function closeTuplets(xml: string[]): string[] {
+  let sum = 0;
+  let open = false;
+  let last = -1;
+  const T = /<!--t([\d.]+)-->/;
+  const set = (i: number, tag: string) => { xml[i] = xml[i].replace(T, (m) => tag + m); };
+  const done = () => { if (last >= 0 && open) set(last, '<tuplet type="stop"/>'); open = false; sum = 0; };
+  xml.forEach((x, i) => {
+    const m = T.exec(x);
+    if (!m) { if (x.startsWith('<note') && !x.includes('<chord/>')) done(); return; }
+    if (!open) { set(i, '<tuplet type="start" bracket="yes"/>'); open = true; }
+    sum += Number(m[1]);
+    last = i;
+    if (Math.abs(sum * 2 - Math.round(sum * 2)) < 1e-3) done();
+  });
+  done();
+  return xml.map((x) => x.replace(T, ''));
+}
+const TRIPLET = '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>';
+
 function typeFor(q: number): [string, number] {
+  if (isTriplet(q)) return typeFor(q * 1.5);
+  if ([7, 3.5, 1.75, 0.875].some((x) => Math.abs(x - q) < 1e-6)) return [typeFor(q / 1.75)[0], 2];
   const found = DUR_NAMES.find(([d]) => Math.abs(d - q) < 1e-6);
   if (found) return [found[1], found[2]];
   // nearest lower
@@ -159,8 +197,8 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
     const isDrum = inst.family === 'drums' || inst.family === 'percussion';
     const transpose = opts.concertPitch && inst.transpose % 12 !== 0 ? (inst.transpose >= 12 ? 12 : 0) : inst.transpose;
     const octaveOnly = transpose % 12 === 0;
-    const fifths = isDrum ? 0 : octaveOnly ? score.keyFifths : writtenFifths(score.keyFifths, transpose);
-    const staves = inst.clefs.length;
+    const clefs = part.clefs?.length && !transpose ? part.clefs : inst.clefs;
+    const staves = clefs.length;
     const showChords = opts.includeChordsInAllParts || chordFamilies.has(inst.family) || (pi === (chordPartIndex < 0 ? 0 : chordPartIndex));
     const sv = partStaffVoices(part, staves);
     // pre-cluster
@@ -173,10 +211,10 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
       if (mi === 0) {
         out.push('<attributes>');
         out.push(`<divisions>${DIV}</divisions>`);
-        out.push(`<key><fifths>${fifths}</fifths><mode>${score.mode}</mode></key>`);
-        out.push(`<time><beats>${score.beats}</beats><beat-type>${score.beatType}</beat-type></time>`);
+        out.push(`<key><fifths>${octaveOnly || isDrum ? (isDrum ? 0 : m.fifths ?? score.keyFifths) : writtenFifths(m.fifths ?? score.keyFifths, transpose)}</fifths><mode>${score.mode}</mode></key>`);
+        out.push(`<time><beats>${m.time?.[0] ?? score.beats}</beats><beat-type>${m.time?.[1] ?? score.beatType}</beat-type></time>`);
         if (staves > 1) out.push(`<staves>${staves}</staves>`);
-        inst.clefs.forEach((c, ci) => out.push(clefXml(c, staves > 1 ? ci + 1 : undefined)));
+        clefs.forEach((c, ci) => out.push(clefXml(c, staves > 1 ? ci + 1 : undefined)));
         if (transpose && !isDrum) {
           const oct = Math.floor(transpose / 12);
           const chrom = transpose - oct * 12;
@@ -187,6 +225,17 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
         // tempo marking on the first part only
         if (pi === 0) out.push(`<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${score.tempo}</per-minute></metronome></direction-type><sound tempo="${score.tempo}"/></direction>`);
       }
+      const prev = score.measures[mi - 1];
+      const time = m.time ?? [score.beats, score.beatType];
+      const conc = m.fifths ?? score.keyFifths;
+      if (prev) {
+        const pt = prev.time ?? [score.beats, score.beatType];
+        const newKey = !isDrum && conc !== (prev.fifths ?? score.keyFifths);
+        const newTime = time[0] !== pt[0] || time[1] !== pt[1];
+        if (newKey || newTime) out.push(`<attributes>${newKey ? `<key><fifths>${octaveOnly ? conc : writtenFifths(conc, transpose)}</fifths></key>` : ''}${newTime ? `<time><beats>${time[0]}</beats><beat-type>${time[1]}</beat-type></time>` : ''}</attributes>`);
+      }
+      const fifths = isDrum ? 0 : octaveOnly ? conc : writtenFifths(conc, transpose);
+      const color = opts.markChecks && m.check?.length ? ' color="#C62828"' : '';
       const mEnd = m.start + m.length;
       // rehearsal marks + section labels
       const sec = score.sections.find((s) => Math.abs(s.start - m.start) < 1e-6);
@@ -215,6 +264,7 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
           const vnum = (staff - 1) * 4 + voice;
           const cls = clusterMap.get(`${staff}:${voice}`)!;
           let pos = m.start;
+          const from = out.length;
           // chord symbols only in the first voice of the first staff
           const symbols = first && showChords ? score.chords.filter((c) => c.start >= m.start - 1e-6 && c.start < mEnd - 1e-6) : [];
           let symIdx = 0;
@@ -237,7 +287,7 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
               let p = cuts[c] - m.start;
               for (const d of splitDuration(p, cuts[c + 1] - cuts[c])) {
                 const [type, dots] = typeFor(d);
-                out.push(`<note><rest/><duration>${Math.round(d * DIV)}</duration><voice>${vnum}</voice><type>${type}</type>${'<dot/>'.repeat(dots)}${staves > 1 ? `<staff>${staff}</staff>` : ''}</note>`);
+                out.push(`<note><rest/><duration>${Math.round(d * DIV)}</duration><voice>${vnum}</voice><type>${type}</type>${'<dot/>'.repeat(dots)}${isTriplet(d) ? TRIPLET : ''}${staves > 1 ? `<staff>${staff}</staff>` : ''}${isTriplet(d) ? `<notations><!--t${d}--></notations>` : ''}</note>`);
                 p += d;
               }
             }
@@ -249,7 +299,8 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
             const segEnd = Math.min(cEnd, mEnd);
             if (segStart > pos + 1e-6) emitRest(pos, segStart);
             emitSymbolsUpTo(segStart);
-            const pieces = splitDuration(segStart - m.start, segEnd - segStart);
+            const two = cl.notes[0].doubleDot && segEnd - segStart === cl.dur && [7, 3.5, 1.75, 0.875].some((x) => Math.abs(x - cl.dur) < 1e-6);
+            const pieces = two ? [cl.dur] : splitDuration(segStart - m.start, segEnd - segStart);
             const tiedFromBefore = cl.start < m.start - 1e-6;
             const tiedAfter = cEnd > mEnd + 1e-6;
             let p = segStart;
@@ -259,7 +310,7 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
               const [type, dots] = typeFor(d);
               const worded = cl.notes.find(hasLyrics); // the words of a chord belong to its first <note>
               cl.notes.forEach((n, ni) => {
-                out.push(noteXml(n, ni > 0, d, type, dots, vnum, staves > 1 ? staff : 0, tieStart, tieStop, fifths, transpose, isDrum, pi, k === 0 && !tiedFromBefore, worded));
+                out.push(noteXml(n, ni > 0, d, type, dots, vnum, staves > 1 ? staff : 0, tieStart, tieStop, fifths, transpose, isDrum, pi, k === 0 && !tiedFromBefore, worded, color));
               });
               p += d;
             });
@@ -267,6 +318,7 @@ export function scoreToMusicXML(score: Score, opts: WriteOptions = {}): string {
           }
           if (pos < mEnd - 1e-6) emitRest(pos, mEnd);
           emitSymbolsUpTo(mEnd);
+          out.push(...closeTuplets(out.splice(from)));
           first = false;
         }
       }
@@ -285,8 +337,8 @@ function offsetXml(q: number) {
 }
 
 function noteXml(n: Note, chord: boolean, d: number, type: string, dots: number, voice: number, staff: number, tieStart: boolean, tieStop: boolean,
-  fifths: number, transpose: number, isDrum: boolean, pi: number, firstPiece: boolean, worded?: Note) {
-  const parts: string[] = ['<note>'];
+  fifths: number, transpose: number, isDrum: boolean, pi: number, firstPiece: boolean, worded?: Note, color = '') {
+  const parts: string[] = [`<note${color}>`];
   if (chord) parts.push('<chord/>');
   if (isDrum) {
     const key = n.drum ?? 'snare';
@@ -301,7 +353,7 @@ function noteXml(n: Note, chord: boolean, d: number, type: string, dots: number,
   if (tieStop) parts.push('<tie type="stop"/>');
   if (tieStart) parts.push('<tie type="start"/>');
   if (isDrum) parts.push(`<instrument id="P${pi + 1}-${n.drum ?? 'snare'}"/>`);
-  parts.push(`<voice>${voice}</voice><type>${type}</type>${'<dot/>'.repeat(dots)}`);
+  parts.push(`<voice>${voice}</voice><type>${type}</type>${'<dot/>'.repeat(dots)}${isTriplet(d) ? TRIPLET : ''}`);
   if (isDrum) {
     const head = DRUM_DISPLAY[n.drum ?? 'snare']?.[2];
     parts.push(`<stem>${['kick', 'tomLow'].includes(n.drum ?? '') ? 'down' : 'up'}</stem>`);
@@ -317,6 +369,7 @@ function noteXml(n: Note, chord: boolean, d: number, type: string, dots: number,
     if (a.length) notations.push(`<articulations>${a.join('')}</articulations>`);
   }
   if (!chord && n.artic?.includes('fermata') && !tieStart) notations.push('<fermata type="upright"/>');
+  if (!chord && isTriplet(d)) notations.push(`<!--t${d}-->`);
   if (notations.length) parts.push(`<notations>${notations.join('')}</notations>`);
   if (firstPiece && !chord && worded) {
     const lines = 1 + (worded.moreLyrics?.length ?? 0);

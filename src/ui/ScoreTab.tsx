@@ -6,12 +6,23 @@ import { midiName } from '../core/theory';
 import { INSTRUMENTS } from '../arrange/instruments';
 import { ScoreView } from './ScoreView';
 import { Card, Empty } from './common';
+import { SheetPages, originalSheet } from './SheetPages';
+import type { FileMeta } from '../storage/db';
+import { itemPdf } from '../export/pdf';
+import { download, safeName } from '../export/exporters';
 
-const DURS: [number, string][] = [[4, 'whole'], [3, 'dotted half'], [2, 'half'], [1.5, 'dotted quarter'], [1, 'quarter'], [0.75, 'dotted 8th'], [0.5, 'eighth'], [0.25, '16th']];
+const DURS: [number, string][] = [[4, 'whole'], [3, 'dotted half'], [2, 'half'], [1.5, 'dotted quarter'], [1, 'quarter'], [0.75, 'dotted 8th'], [2 / 3, 'quarter in a triplet'], [0.5, 'eighth'], [1 / 3, 'eighth in a triplet'], [0.25, '16th'], [1 / 6, '16th in a triplet'], [0.125, '32nd']];
 
-export function ScoreTab({ score: arrScore, positionQ, onChange: onArrChange, mobile, initialPart, source, onSourceChange, onRearrange }: {
+const CHECK_TEXT: Record<string, string> = {
+  overfull: 'Too many beats: a note, dot or rest was probably misread.',
+  underfull: 'Too few beats: a note, dot or rest may be missing.',
+  range: 'A note is far outside the usual range.',
+};
+
+export function ScoreTab({ score: arrScore, positionQ, onChange: onArrChange, mobile, initialPart, source, onSourceChange, onRearrange, files = [], sourceFileName, getFile }: {
   score: Score | null; positionQ: number | null; onChange: (s: Score, what: string) => void; mobile: boolean; initialPart?: string;
   source?: Score | null; onSourceChange?: (s: Score) => void; onRearrange?: (() => void) | null;
+  files?: FileMeta[]; sourceFileName?: string; getFile?: (f: FileMeta) => Promise<Blob | null>;
 }) {
   const [which, setWhich] = useState<'arr' | 'src'>(arrScore ? 'arr' : 'src');
   const [srcEdited, setSrcEdited] = useState(false);
@@ -22,16 +33,26 @@ export function ScoreTab({ score: arrScore, positionQ, onChange: onArrChange, mo
   const [concert, setConcert] = useState(false);
   const [zoom, setZoom] = useState(mobile ? 0.6 : 0.85);
   const [editOpen, setEditOpen] = useState(false);
+  const [editBar, setEditBar] = useState(0);
+  const [beside, setBeside] = useState(!mobile);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [printing, setPrinting] = useState<null | 'current' | 'all'>(null);
   useEffect(() => { if (initialPart) setView(initialPart); }, [initialPart]);
   const xml = useMemo(() => {
     if (!score) return '';
     const ls = localizeScore(score);
-    return view === 'full' ? scoreToMusicXML(ls, { concertPitch: concert }) : scoreToMusicXML(ls, { partIds: [view] });
-  }, [score, view, concert, lang]);
+    return view === 'full' ? scoreToMusicXML(ls, { concertPitch: concert, markChecks: onSrc }) : scoreToMusicXML(ls, { partIds: [view], markChecks: onSrc });
+  }, [score, view, concert, lang, onSrc]);
   useEffect(() => { if (view !== 'full' && score && !score.parts.some((p) => p.id === view)) setView('full'); }, [score, view]);
   if (!score) return <Empty>{t('Generate an arrangement (Arrange tab) to see the conductor score and individual parts.')}</Empty>;
   const part = score.parts.find((p) => p.id === view);
+  const sheet = onSrc && getFile ? originalSheet(files, sourceFileName) : undefined;
+  const toCheck = onSrc ? score.measures.map((m, i) => ({ m, i })).filter(({ m }) => m.check?.length) : [];
+  const confirmBar = (i: number) => onChange({ ...score, measures: score.measures.map((m, k) => { if (k !== i) return m; const { check: _done, ...rest } = m; return rest; }) }, 'confirm');
+  const savePdf = async () => {
+    setPdfBusy(true);
+    try { download(await itemPdf(score, 'full'), `${safeName(score.title)}.pdf`, 'application/pdf'); } finally { setPdfBusy(false); }
+  };
   return (
     <div className="score-tab">
       <div className="toolbar">
@@ -50,9 +71,25 @@ export function ScoreTab({ score: arrScore, positionQ, onChange: onArrChange, mo
       </div>
       {onSrc && <p className="note small">{t('You are looking at the original as it was read from the file. Compare it with the printed page and correct wrong notes with "Edit notes"; then press "Arrange again".')}
         {srcEdited && onRearrange && <> <button className="btn small primary" onClick={() => { onRearrange(); setSrcEdited(false); }}>{t('Arrange again')}</button></>}</p>}
+      {onSrc && <Card title={toCheck.length ? t('{n} measure(s) still to compare with the original', { n: toCheck.length }) : t('No measures are marked for checking')} className="check-card">
+        {toCheck.length > 0 && <>
+          <p className="muted small">{t('These measures are red in the score. The reader was not sure of them and nothing was changed by guessing. Compare each with the original, correct it if needed, then confirm it.')}</p>
+          <ul className="check-list">{toCheck.map(({ m, i }) => (
+            <li key={i}><strong>{t('Measure')} {m.number}</strong> <span className="small">{m.check!.map((c) => t(CHECK_TEXT[c] ?? 'The reader had trouble here.')).join(' ')}</span>
+              <button className="btn small" onClick={() => { setEditBar(i); setEditOpen(true); }}>{t('Edit notes')}</button>
+              <button className="btn small ghost" onClick={() => confirmBar(i)}>{t('Checked, it is correct')}</button></li>))}</ul>
+        </>}
+        <div className="row wrap">
+          {sheet && <button className="btn" onClick={() => setBeside((x) => !x)}>{beside ? t('Hide the original page') : t('Show the original page beside the score')}</button>}
+          <button className="btn" disabled={pdfBusy} onClick={savePdf}>{pdfBusy ? t('Making the PDF…') : t('Download this score (PDF)')}</button>
+        </div>
+      </Card>}
       {part && <p className="muted small part-info">{t(INSTRUMENTS[part.instrumentId]?.name ?? '')}{INSTRUMENTS[part.instrumentId]?.transpose ? ` · ${INSTRUMENTS[part.instrumentId].transpose % 12 === 0 ? t('written one octave above sounding pitch') : t('written transposed (+{n} semitones)', { n: INSTRUMENTS[part.instrumentId].transpose })}` : ''} · {t(INSTRUMENTS[part.instrumentId]?.technique ?? '')}</p>}
-      {editOpen && <NoteEditor score={score} partId={part?.id} onChange={onChange} />}
-      <ScoreView xml={xml} zoom={zoom} positionQ={onSrc ? null : positionQ} compact={mobile} />
+      {editOpen && <NoteEditor key={editBar} startAt={editBar} score={score} partId={part?.id} onChange={onChange} />}
+      <div className={sheet && beside ? 'side-by-side' : ''}>
+        {sheet && beside && <SheetPages file={sheet} zoom={zoom} getFile={getFile!} />}
+        <ScoreView xml={xml} zoom={zoom} positionQ={onSrc ? null : positionQ} compact={mobile} />
+      </div>
       {printing && <PrintScores score={score} mode={printing} current={view} concert={concert} onDone={() => setPrinting(null)} />}
     </div>
   );
@@ -80,9 +117,9 @@ function PrintScores({ score, mode, current, concert, onDone }: { score: Score; 
 }
 
 /** Measure-based note editor. Edits change the shared model, so the conductor score and the part update together. */
-function NoteEditor({ score, partId, onChange }: { score: Score; partId?: string; onChange: (s: Score, what: string) => void }) {
+function NoteEditor({ score, partId, onChange, startAt = 0 }: { startAt?: number; score: Score; partId?: string; onChange: (s: Score, what: string) => void }) {
   const [pid, setPid] = useState(partId ?? score.parts[0]?.id);
-  const [mi, setMi] = useState(0);
+  const [mi, setMi] = useState(startAt);
   useEffect(() => { if (partId) setPid(partId); }, [partId]);
   const p = score.parts.find((x) => x.id === pid) ?? score.parts[0];
   const m = score.measures[mi];

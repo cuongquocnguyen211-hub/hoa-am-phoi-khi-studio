@@ -85,7 +85,7 @@ export function extendModernPlan(plan: Plan, score: Score, analysis: Analysis, s
 
   /** one copy of a song window [ws, we) (bars, chords, melody with the final verse's lyrics) */
   const windowSeg = (ws: number, we: number, withMelody: boolean): Seg => {
-    const measures = sm.filter((m) => m.start >= ws - EPS && m.start < we - EPS).map((m) => ({ number: 0, start: m.start - ws, length: Math.min(m.length, we - m.start) }));
+    const measures = sm.filter((m) => m.start >= ws - EPS && m.start < we - EPS).map((m) => ({ number: 0, start: m.start - ws, length: Math.min(m.length, we - m.start), time: m.time, fifths: m.fifths }));
     const chords = analysis.chords.filter((c) => c.start < we - EPS && c.start + c.dur > ws + EPS)
       .map((c) => ({ ...c, start: Math.max(c.start, ws) - ws, dur: Math.min(c.start + c.dur, we) - Math.max(c.start, ws) }));
     const mel = srcMel.filter((x) => x.start >= ws - EPS && x.start < we - EPS).map((x) => ({ ...x, start: x.start - ws, dur: Math.min(x.dur, we - x.start) }));

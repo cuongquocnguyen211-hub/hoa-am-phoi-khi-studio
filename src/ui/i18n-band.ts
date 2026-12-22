@@ -150,5 +150,25 @@ export const VI_BAND: Record<string, string> = {
   '{p}: "{b}" is printed where the melody sings "{a}".': '{p}: in chữ "{b}" ở chỗ giai điệu hát "{a}".',
   'The repeated passage has {n} more lyric line(s) than times it is played; those lines were left out. Add them in the Lyrics tab.':
     'Đoạn nhắc lại có nhiều hơn {n} dòng lời so với số lần chơi; các dòng đó chưa được đưa vào. Hãy thêm chúng trong mục Lời ca.',
+  'Lyrics were taken from the text inside the PDF: {m} of {n} syllables matched, {a} missing syllable(s) added. Check the others by eye.':
+    'Lời ca đã được lấy từ chữ bên trong PDF: khớp {m} trên {n} âm tiết, thêm {a} âm tiết còn thiếu. Hãy kiểm tra bằng mắt những chữ còn lại.',
+  'The words were typed in an old Vietnamese font ({f}); they were converted to Unicode.': 'Lời được gõ bằng font tiếng Việt cũ ({f}); đã chuyển sang Unicode.',
+  '{n} grace note(s) in the original are not copied; add them by hand if they are needed.': 'Có {n} nốt hoa mỹ trong bản gốc chưa được chép lại; hãy thêm bằng tay nếu cần.',
+  'Opening the original…': 'Đang mở bản gốc…',
+  '{n} measure(s) still to compare with the original': 'Còn {n} ô nhịp cần đối chiếu với bản gốc',
+  'No measures are marked for checking': 'Không có ô nhịp nào bị đánh dấu cần kiểm tra',
+  'These measures are red in the score. The reader was not sure of them and nothing was changed by guessing. Compare each with the original, correct it if needed, then confirm it.':
+    'Các ô nhịp này có màu đỏ trong bản nhạc. Máy đọc chưa chắc chắn và không tự ý đoán sửa. Hãy so từng ô với bản gốc, sửa nếu cần, rồi xác nhận.',
+  'The reader had trouble here.': 'Máy đọc gặp khó khăn ở chỗ này.',
+  'Too many beats: a note, dot or rest was probably misread.': 'Thừa phách: có thể đọc sai một nốt, dấu chấm hoặc dấu lặng.',
+  'Too few beats: a note, dot or rest may be missing.': 'Thiếu phách: có thể sót một nốt, dấu chấm hoặc dấu lặng.',
+  'A note is far outside the usual range.': 'Có nốt nằm xa ngoài âm vực thông thường.',
+  'Checked, it is correct': 'Đã đối chiếu, đúng rồi',
+  'Hide the original page': 'Ẩn trang gốc', 'Show the original page beside the score': 'Xem trang gốc bên cạnh bản nhạc',
+  'Download this score (PDF)': 'Tải bản nhạc này (PDF)',
+  'quarter in a triplet': 'đen trong liên ba', 'eighth in a triplet': 'móc đơn trong liên ba', '16th in a triplet': 'móc kép trong liên ba', '32nd': 'móc ba',
+  'Words to compare with the original': 'Những chữ cần đối chiếu với bản gốc',
+  'These do not look like correctly spelled syllables; they were probably misread. Nothing was changed by guessing: compare them with the printed page and correct them in the line.':
+    'Những chữ này không giống âm tiết viết đúng chính tả, có thể đã bị đọc sai. Ứng dụng không tự đoán để sửa: hãy so với bản in rồi sửa trong dòng lời.',
   'Lyrics & chords': 'Lời ca & hợp âm', 'Melody & lyrics': 'Giai điệu & lời ca',
 };

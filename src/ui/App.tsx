@@ -14,6 +14,8 @@ import { uid } from '../core/model';
 import { AnalysisView, EmotionView, QCView, TimelineView } from './AnalysisViews';
 import { ArrangeView } from './ArrangeView';
 import { ScoreTab } from './ScoreTab';
+import { useExactPdfWords } from '../omr/pdf-text';
+import { extractMelody } from '../analysis/form';
 import { ExportView, MixerView } from './MixerExport';
 import { ProjectHome, type QuickState } from './ProjectHome';
 import { BandView } from './BandView';
@@ -183,6 +185,17 @@ export function App() {
     } catch (e) { setSourceError(t('Could not read {f}: {e}', { f: f.name, e: (e as Error).message })); return false; }
   };
 
+  /** The words stored inside a PDF are exact; use them instead of the words read from the picture. */
+  const takePdfWords = async (p: Project, name: string, pdf: Blob | null) => {
+    if (!p.source || !pdf || !/\.pdf$/i.test(name)) return;
+    try {
+      const s = cloneScore(p.source.score);
+      const mel = extractMelody(s).partIndex;
+      const said = mel >= 0 ? await useExactPdfWords(s, s.parts[mel].notes, await pdf.arrayBuffer()) : null;
+      if (said) p.source = { ...p.source, score: { ...s, importWarnings: [...s.importWarnings, said] } };
+    } catch (e) { console.warn('PDF text', e); }
+  };
+
   const onUpload = async (files: (File | Blob)[], names?: string[]) => {
     if (!project) return;
     const p = { ...project, files: [...project.files] };
@@ -225,6 +238,7 @@ export function App() {
         const blob = new Blob([r.musicxml], { type: 'application/vnd.recordare.musicxml+xml' });
         const m2 = await addFile(p, blob, `${file.name.replace(/\.[^.]+$/, '')} (OMR).musicxml`);
         ok = await setSourceFromFile(p, m2, blob);
+        if (ok) await takePdfWords(p, file.name, file);
       } else if (meta.kind === 'audio' || meta.kind === 'recording') {
         if (!getAudioUrl()) throw new Error(t('Transcribing recordings needs the free audio transcription server. Set it up once in Settings.'));
         setQuick({ step: 'read', file: file.name, started: Date.now() });
@@ -345,6 +359,7 @@ export function App() {
           const blob = new Blob([r.musicxml], { type: 'application/vnd.recordare.musicxml+xml' });
           const meta = await addFile(p, blob, `${from.name.replace(/\.[^.]+$/, '')} (OMR).musicxml`);
           const ok = await setSourceFromFile(p, meta, blob);
+          if (ok) await takePdfWords(p, from.name, await getFile(from));
           await persist(p);
           if (ok) {
             flash(r.flagged ? t('Notes read. {n} measure(s) are marked for checking (see Analysis).', { n: r.flagged }) : t('Notes read. Please compare with the printed page.'));
@@ -372,6 +387,7 @@ export function App() {
         onSelect={(id) => { persist({ ...project, activeArrangementId: id }); setTab('score'); }}
         onDelete={(id) => persist({ ...project, arrangements: project.arrangements.filter((a) => a.id !== id), activeArrangementId: project.activeArrangementId === id ? undefined : project.activeArrangementId })} />;
       case 'score': return <ScoreTab score={arrScore} positionQ={playTarget === 'arr' ? pos : null} onChange={(s) => editArrangement(s)} mobile={mobile}
+        files={project.files} sourceFileName={project.source?.fileName} getFile={getFile}
         source={source} onSourceChange={(s) => persist({ ...project, source: { ...project.source!, score: s } })} onRearrange={active && source ? rearrange : null} />;
       case 'timeline': return <TimelineView score={arrScore} />;
       case 'mixer': return <MixerView score={playScore} mix={mix} onMix={onMix} realistic={realistic} setRealistic={setRealistic} fontStatus={fontStatus} />;

@@ -85,7 +85,7 @@ export function genMelody(ctx: Ctx, part: Part, span: Span, src: Note[], keepLyr
   };
   const whole = inst.family === 'voice' ? shiftFor(src) : null;
   const best = whole?.fits ? whole.shift : shiftFor(notes).shift;
-  for (const n of notes) push(part, { start: n.start, dur: Math.min(n.dur, span.end - n.start), midi: (n.midi as number) + best, ...(keepLyrics ? lyricFields(n) : {}), artic: n.artic, staff: 1 });
+  for (const n of notes) push(part, { start: n.start, dur: Math.min(n.dur, span.end - n.start), midi: (n.midi as number) + best, ...(keepLyrics ? lyricFields(n) : {}), artic: n.artic, doubleDot: n.doubleDot, staff: 1 });
 }
 
 // ------------------------------------------------------------------ countermelody

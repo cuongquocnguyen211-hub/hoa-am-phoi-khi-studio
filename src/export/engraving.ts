@@ -8,7 +8,7 @@ import { TextAlignmentEnum, type OpenSheetMusicDisplay } from 'opensheetmusicdis
 export const ENGRAVING_OPTIONS = { autoBeam: true, autoBeamOptions: { beam_rests: false, beam_middle_rests_only: false, maintain_stem_directions: false } };
 
 const ELONGATION = 2.5;      // how far a measure may stretch for its words before a second try
-const MIN_GAP = 0.25;        // smallest white space between two syllables, in staff spaces
+const MIN_GAP = 0.4;         // smallest white space between two syllables, in staff spaces
 
 export function applyEngraving(osmd: OpenSheetMusicDisplay) {
   const r = osmd.EngravingRules;
@@ -54,12 +54,19 @@ export function renderClear(osmd: OpenSheetMusicDisplay) {
   const r = osmd.EngravingRules;
   r.MaximumLyricsElongationFactor = ELONGATION;
   r.HorizontalBetweenLyricsDistance = 0.5;
+  r.VoiceSpacingMultiplierVexflow = 0.65;
+  r.VoiceSpacingAddendVexflow = 2;
+  if (r.LyricsHeight !== 2) { r.LyricsHeight = 2; osmd.updateGraphic(); }
   osmd.render();
   for (let k = 0; k < 4 && lyricCollisions(osmd).length; k++) {
     r.MaximumLyricsElongationFactor += 0.5;
     r.HorizontalBetweenLyricsDistance += 0.3;
+    r.VoiceSpacingMultiplierVexflow += 0.15;
+    r.VoiceSpacingAddendVexflow += 1.5;
     osmd.render();
   }
+  // a bar already as wide as the page: slightly smaller words
+  for (let k = 0; k < 4 && lyricCollisions(osmd).length; k++) { r.LyricsHeight -= 0.12; osmd.updateGraphic(); osmd.render(); }
 }
 
 /** Notation size for A4: a full score is made smaller so that two or more systems fit on a page. */

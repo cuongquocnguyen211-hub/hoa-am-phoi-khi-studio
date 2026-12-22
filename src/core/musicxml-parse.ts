@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { barLength, uid, type ChordSymbol, type Dynamic, type LyricSyl, type Measure, type Mode, type Note, type Part, type Score } from './model';
 import { expandRepeats } from './repeats';
 import { compactLyricLines, hasLyrics, liftLyrics, setSyl } from './lyrics';
+import { legacyEncoding, toUnicode } from './viet';
 import { MUSICXML_KIND, mod12, stepAlterOctaveToMidi } from './theory';
 import { INSTRUMENT_LIST } from '../arrange/instruments';
 import { describeOmrIssues, readEmbeddedOmrIssues } from '../omr/review';
@@ -46,6 +47,26 @@ function readLyrics(n: Note, els: Element[], numbers: string[]) {
   }
 }
 
+/** Longest voice of every bar over all parts, so no part can spill into the next bar. */
+function barExtents(parts: Element[]): number[] {
+  const out: number[] = [];
+  for (const p of parts) {
+    let div = 1;
+    Array.from(p.querySelectorAll(':scope > measure')).forEach((m, i) => {
+      let at = 0, max = 0;
+      for (const el of Array.from(m.children)) {
+        if (el.tagName === 'attributes') div = num(txt(el, 'divisions'), div);
+        const d = num(txt(el, 'duration')) / div;
+        if (el.tagName === 'backup') at -= d;
+        else if (el.tagName === 'forward' || (el.tagName === 'note' && !el.querySelector('chord, grace, cue'))) at += d;
+        max = Math.max(max, at);
+      }
+      out[i] = Math.max(out[i] ?? 0, max);
+    });
+  }
+  return out;
+}
+
 function txt(el: Element | null | undefined, sel: string): string | undefined {
   const e = el?.querySelector(sel);
   return e?.textContent?.trim() ?? undefined;
@@ -76,6 +97,17 @@ export function parseMusicXML(xml: string): Score {
   // findings stored by the OMR reviewer come first: they matter most
   const audioIssues = readEmbeddedAudioIssues(root);
   const warnings: string[] = [...describeOmrIssues(readEmbeddedOmrIssues(root)), ...describeAudioIssues(audioIssues)];
+  // findings are filed by printed bar; pin them to the bars before repeats renumber everything
+  for (const is of readEmbeddedOmrIssues(root)) if (is.measure) root.querySelectorAll(`part > measure[number="${is.measure}"]`).forEach((m) => {
+    m.setAttribute('data-check', [...new Set([...(m.getAttribute('data-check') ?? '').split(' ').filter(Boolean), is.kind])].join(' '));
+  });
+  // text typed in old Vietnamese fonts (VNI, TCVN3) becomes Unicode
+  const textEls = Array.from(root.querySelectorAll('lyric > text, work-title, movement-title, creator, credit-words, words'));
+  const legacy = legacyEncoding(textEls.map((e) => e.textContent ?? '').join(' '));
+  if (legacy) {
+    textEls.forEach((e) => { e.textContent = toUnicode(e.textContent ?? '', legacy); });
+    warnings.push(`The words were typed in an old Vietnamese font (${legacy === 'vni' ? 'VNI' : 'TCVN3'}); they were converted to Unicode.`);
+  }
   const repeatNotes = expandRepeats(root);
   if (repeatNotes) warnings.push(...repeatNotes);
   const title = txt(root, 'work > work-title') || txt(root, 'movement-title') || txt(root, 'credit-words') || 'Untitled';
@@ -101,6 +133,8 @@ export function parseMusicXML(xml: string): Score {
   let tupletCount = 0;
 
   const partEls = Array.from(root.querySelectorAll(':scope > part'));
+  const extents = barExtents(partEls);
+  let graceCount = 0;
   partEls.forEach((partEl, pIndex) => {
     const name = partNames.get(partEl.getAttribute('id') || '') || `Part ${pIndex + 1}`;
     const notes: Note[] = [];
@@ -110,8 +144,10 @@ export function parseMusicXML(xml: string): Score {
     let t = 0; // quarter offset at measure start
     let curBeats = beats;
     let curBeatType = beatType;
+    let curFifths = keyFifths;
     const openTies = new Map<string, Note>();
     let isPercussion = false;
+    const clefs: NonNullable<Part['clefs']> = [];
     const lyricNumbers: string[] = []; // lyric "number" attributes in order of first use -> line index
 
     Array.from(partEl.querySelectorAll(':scope > measure')).forEach((mEl, mIndex) => {
@@ -128,6 +164,7 @@ export function parseMusicXML(xml: string): Score {
               const md = (txt(el, 'key > mode') as Mode) || 'major';
               if (pIndex === 0) {
                 if (keySet && (f !== keyFifths)) keyChanged = true;
+                curFifths = f;
                 if (!keySet) { keyFifths = f; mode = md === 'minor' ? 'minor' : 'major'; keySet = true; }
               }
             }
@@ -143,6 +180,12 @@ export function parseMusicXML(xml: string): Score {
             const tc = txt(el, 'transpose > chromatic');
             if (tc !== undefined) transposeChromatic = num(tc) + 12 * num(txt(el, 'transpose > octave-change'));
             if (txt(el, 'clef > sign') === 'percussion') isPercussion = true;
+            for (const c of Array.from(el.querySelectorAll(':scope > clef'))) {
+              const at = num(c.getAttribute('number') ?? undefined, 1) - 1;
+              const sign = txt(c, 'sign');
+              if (!clefs[at]) clefs[at] = sign === 'F' ? 'bass' : sign === 'C' ? 'alto' : sign === 'percussion' ? 'percussion' : num(txt(c, 'clef-octave-change')) === -1 ? 'treble8vb' : 'treble';
+            }
+            for (let k = 0; k < num(txt(el, 'staves')); k++) clefs[k] ??= k ? 'bass' : 'treble';
             break;
           }
           case 'backup': cursor -= num(txt(el, 'duration')) / divisions; break;
@@ -190,10 +233,10 @@ export function parseMusicXML(xml: string): Score {
             if (el.querySelector('repeat') || el.querySelector('ending')) hasRepeats = true;
             break;
           case 'note': {
-            if (el.querySelector('grace') || el.querySelector('cue')) break;
+            if (el.querySelector('grace') || el.querySelector('cue')) { if (el.querySelector('grace')) graceCount++; break; }
             const isChord = !!el.querySelector('chord');
             const dur = num(txt(el, 'duration')) / divisions;
-            if (el.querySelector('time-modification')) tupletCount++;
+            if (el.querySelector('time-modification') && txt(el, 'time-modification > actual-notes') !== '3') tupletCount++; // triplets are written exactly
             const start = isChord ? lastStart : cursor;
             const staff = num(txt(el, 'staff'), 1);
             const voice = num(txt(el, 'voice'), 1);
@@ -213,10 +256,12 @@ export function parseMusicXML(xml: string): Score {
               const open = openTies.get(key);
               if (open && ties.includes('stop') && Math.abs(open.start + open.dur - (t + start)) < 1e-3) {
                 open.dur += dur;
+                delete open.doubleDot;
                 if (lyricEls.length && !hasLyrics(open)) readLyrics(open, lyricEls, lyricNumbers); // words written under the tied note
                 if (!ties.includes('start')) openTies.delete(key);
               } else {
                 const n: Note = { start: t + start, dur, midi, staff, voice };
+                if (el.querySelectorAll(':scope > dot').length === 2) n.doubleDot = true;
                 readLyrics(n, lyricEls, lyricNumbers);
                 const artics = Array.from(el.querySelectorAll('articulations > *')).map((a) => a.tagName);
                 const out: NonNullable<Note['artic']> = [];
@@ -240,9 +285,9 @@ export function parseMusicXML(xml: string): Score {
       if (pIndex === 0) {
         const nominal = barLength(curBeats, curBeatType);
         const implicit = mEl.getAttribute('implicit') === 'yes';
-        const length = implicit || (mIndex === 0 && maxCursor > 0 && maxCursor < nominal - 1e-6) ? maxCursor : Math.max(nominal, maxCursor);
+        const length = implicit || (mIndex === 0 && maxCursor > 0 && maxCursor < nominal - 1e-6) ? Math.max(maxCursor, extents[mIndex]) : Math.max(nominal, extents[mIndex]);
         const numberAttr = mEl.getAttribute('number') || String(mIndex + 1);
-        measures.push({ number: Number(numberAttr.replace(/\D/g, '')) || mIndex + 1, start: t, length, implicit: implicit || length < nominal - 1e-6 });
+        measures.push({ number: Number(numberAttr.replace(/\D/g, '')) || mIndex + 1, start: t, length, implicit: implicit || length < nominal - 1e-6, time: [curBeats, curBeatType], fifths: curFifths, check: mEl.getAttribute('data-check')?.split(' ') });
         t += length;
       } else {
         const m = measures[mIndex];
@@ -253,8 +298,17 @@ export function parseMusicXML(xml: string): Score {
     compactLyricLines(notes);
     liftLyrics(notes);
     const instrumentId = isPercussion ? 'drums' : guessInstrumentId(name);
-    parts.push({ id: uid(), instrumentId, name, notes: notes.sort((a, b) => a.start - b.start || (b.midi ?? 0) - (a.midi ?? 0)), dynamics, hairpins: [], texts: [] });
+    const printed = !isPercussion && !transposeChromatic && clefs.length ? { clefs: Array.from(clefs, (c) => c ?? 'treble') } : {};
+    parts.push({ id: uid(), instrumentId, name, ...printed, notes: notes.sort((a, b) => a.start - b.start || (b.midi ?? 0) - (a.midi ?? 0)), dynamics, hairpins: [], texts: [] });
   });
+
+  // meter and key are kept per bar only when they really change
+  for (const m of measures) {
+    if (!timeChanged) delete m.time;
+    if (!keyChanged) delete m.fifths;
+    if (!m.check) delete m.check;
+  }
+  if (graceCount) warnings.push(`${graceCount} grace note(s) in the original are not copied; add them by hand if they are needed.`);
 
   // finalize chord durations
   chords.sort((a, b) => a.start - b.start);
